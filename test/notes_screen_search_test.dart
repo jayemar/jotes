@@ -118,6 +118,25 @@ void main() {
     expect(find.byIcon(Icons.clear), findsNothing);
   });
 
+  testWidgets(
+    'the clear button sits inside the search box itself, to the left of '
+    'the AppBar\'s own overflow menu button outside it',
+    (tester) async {
+      await _pumpNotesScreen(tester, [_note(title: 'Alpha')]);
+
+      await tester.enterText(find.byKey(const Key('search_field')), 'Alpha');
+      await tester.pumpAndSettle();
+
+      final clearButton = find.byKey(const Key('clear_search_button'));
+      final overflowMenu = find.byKey(const Key('notes_view_menu'));
+      expect(clearButton, findsOneWidget);
+      expect(
+        tester.getCenter(clearButton).dx,
+        lessThan(tester.getCenter(overflowMenu).dx),
+      );
+    },
+  );
+
   testWidgets('the search box is rounded and uses the default note color',
       (tester) async {
     await _pumpNotesScreen(tester, [_note(title: 'Alpha')]);

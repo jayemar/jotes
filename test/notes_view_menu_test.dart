@@ -74,9 +74,7 @@ Future<void> _openMenu(WidgetTester tester) async {
 void main() {
   testWidgets(
     'the overflow menu sits to the right of the sync indicator and shows '
-    'the current layout/sort choices, but not Filter - that\'s only '
-    'reached via the search field\'s own reminder-visibility icon (see its '
-    'own group below), not duplicated here too',
+    'the current filter/layout/sort choices',
     (tester) async {
       await _pumpNotes(tester, [_note('a', title: 'Only note')]);
 
@@ -89,7 +87,8 @@ void main() {
 
       await _openMenu(tester);
 
-      expect(find.text('Filter'), findsNothing);
+      expect(find.text('Filter'), findsOneWidget);
+      expect(find.text('All notes'), findsOneWidget);
       expect(find.text('Layout'), findsOneWidget);
       expect(find.text('Card'), findsOneWidget);
       expect(find.text('Sort by'), findsOneWidget);
@@ -97,36 +96,10 @@ void main() {
     },
   );
 
-  group('reminder visibility icon (search field)', () {
+  group('Filter', () {
     testWidgets(
-      'sits at the right edge of the search field and defaults to the '
-      '"all notes" icon',
-      (tester) async {
-        await _pumpNotes(tester, [_note('a', title: 'Only note')]);
-
-        final searchField = find.byKey(const Key('search_field'));
-        final visibilityButton = find.byKey(
-          const Key('reminder_visibility_button'),
-        );
-        expect(visibilityButton, findsOneWidget);
-        expect(
-          tester.getCenter(visibilityButton).dx,
-          greaterThan(tester.getCenter(searchField).dx),
-        );
-        expect(
-          tester.widget<Icon>(
-            find.descendant(of: visibilityButton, matching: find.byType(Icon)),
-          ).icon,
-          Icons.visibility_outlined,
-        );
-      },
-    );
-
-    testWidgets(
-      'tapping it opens the filter picker, and choosing "With reminders" '
-      'narrows the grid and updates the icon - the only entry point for '
-      'this choice, since the overflow menu deliberately does not '
-      'duplicate it (see the top-level test above)',
+      'choosing "With reminders" narrows the grid and updates the '
+      'subtitle shown back in the menu',
       (tester) async {
         await _pumpNotes(
           tester,
@@ -141,7 +114,8 @@ void main() {
           initialPrefs: {'notes_view_layout': 'list'},
         );
 
-        await tester.tap(find.byKey(const Key('reminder_visibility_button')));
+        await _openMenu(tester);
+        await tester.tap(find.text('Filter'));
         await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const Key('notes_view_option_withReminders')),
@@ -150,29 +124,23 @@ void main() {
 
         expect(find.text('Has reminder'), findsOneWidget);
         expect(find.text('No reminder'), findsNothing);
-        expect(
-          tester.widget<Icon>(
-            find.descendant(
-              of: find.byKey(const Key('reminder_visibility_button')),
-              matching: find.byType(Icon),
-            ),
-          ).icon,
-          Icons.alarm,
-        );
+
+        await _openMenu(tester);
+        expect(find.text('With reminders'), findsOneWidget);
       },
     );
 
     testWidgets(
-      'opens as a popup anchored right next to the icon, not a bottom '
-      'sheet rising from the bottom of the screen',
+      'opens as a popup anchored near the overflow menu button, not a '
+      'bottom sheet rising from the bottom of the screen',
       (tester) async {
         await _pumpNotes(tester, [_note('a', title: 'Only note')]);
-
-        final iconBottom = tester
-            .getBottomLeft(find.byKey(const Key('reminder_visibility_button')))
+        final menuBottom = tester
+            .getBottomLeft(find.byKey(const Key('notes_view_menu')))
             .dy;
 
-        await tester.tap(find.byKey(const Key('reminder_visibility_button')));
+        await _openMenu(tester);
+        await tester.tap(find.text('Filter'));
         await tester.pumpAndSettle();
 
         final optionTop = tester
@@ -181,40 +149,12 @@ void main() {
 
         // A bottom sheet's own first option would land near the bottom of
         // the 600pt-tall test surface (well past 400) regardless of where
-        // the icon that opened it sits; an anchored popup's first option
-        // instead lands close beneath the icon itself.
-        expect(optionTop, lessThan(iconBottom + 100));
+        // the button that opened it sits; an anchored popup's first
+        // option instead lands close beneath the menu button itself.
+        expect(optionTop, lessThan(menuBottom + 150));
       },
     );
 
-    testWidgets(
-      'choosing "Without reminders" via the icon shows the eye-off icon',
-      (tester) async {
-        await _pumpNotes(tester, [
-          _note('a', title: 'No reminder'),
-        ]);
-
-        await tester.tap(find.byKey(const Key('reminder_visibility_button')));
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const Key('notes_view_option_withoutReminders')),
-        );
-        await tester.pumpAndSettle();
-
-        expect(
-          tester.widget<Icon>(
-            find.descendant(
-              of: find.byKey(const Key('reminder_visibility_button')),
-              matching: find.byType(Icon),
-            ),
-          ).icon,
-          Icons.visibility_off_outlined,
-        );
-      },
-    );
-  });
-
-  group('Filter', () {
     testWidgets(
       'a filter that matches nothing shows a filter-specific empty message, '
       'not the "no notes yet" one',
@@ -223,7 +163,8 @@ void main() {
           _note('no-reminder', title: 'No reminder'),
         ]);
 
-        await tester.tap(find.byKey(const Key('reminder_visibility_button')));
+        await _openMenu(tester);
+        await tester.tap(find.text('Filter'));
         await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const Key('notes_view_option_withReminders')),

@@ -30,8 +30,8 @@ import 'reminders_screen.dart';
 import 'settings_screen.dart';
 import 'sync_settings_screen.dart';
 
-/// Icon for the search field's reminder-visibility button, reflecting the
-/// current NoteReminderFilter - "visibility" for [NoteReminderFilter.all]
+/// Icon for the overflow menu's "Filter" entry, reflecting the current
+/// NoteReminderFilter - "visibility" for [NoteReminderFilter.all]
 /// (everything's visible), an eye-off for [withoutReminders] (reminder
 /// notes specifically hidden from view), and an alarm for [withReminders]
 /// (only reminder notes shown).
@@ -618,30 +618,30 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
                                   setState(() => _searchQuery = v),
                             ),
                           ),
-                          // Quick access to the same reminder filter as the
-                          // overflow menu's own "Filter" option - right in
-                          // the search field, since "which notes am I even
-                          // looking at" is a more immediate question than
-                          // the overflow menu's other two options (layout,
-                          // sort), which don't change *which* notes show.
-                          Tooltip(
-                            message: viewState.filter.label,
-                            child: Builder(
-                              builder: (iconContext) => InkWell(
-                                key: const Key('reminder_visibility_button'),
-                                customBorder: const CircleBorder(),
-                                onTap: () => _pickReminderFilter(iconContext),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: Icon(
-                                    _reminderVisibilityIcon(viewState.filter),
-                                    color: searchFieldTextColor,
-                                    size: 20,
-                                  ),
+                          // Lives inside the search box itself (not the
+                          // AppBar's own actions, unlike the reminder
+                          // visibility filter below) since it's acting
+                          // directly on the field right next to it, the
+                          // same way a browser's own address-bar clear
+                          // button sits inside the bar rather than beside
+                          // it.
+                          if (_searchQuery.isNotEmpty)
+                            InkWell(
+                              key: const Key('clear_search_button'),
+                              customBorder: const CircleBorder(),
+                              onTap: () {
+                                _searchCtrl.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Icon(
+                                  Icons.clear,
+                                  color: searchFieldTextColor,
+                                  size: 20,
                                 ),
                               ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -678,15 +678,6 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
                       ),
                     ]
                   : [
-                      if (_searchQuery.isNotEmpty)
-                        IconButton(
-                          icon: Icon(Icons.clear, color: iconColor),
-                          tooltip: 'Clear search',
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        ),
                       Tooltip(
                         message: syncState.status == SyncStatus.connected
                             ? 'Sync connected'
@@ -731,19 +722,27 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
                           tooltip: 'View options',
                           onSelected: (value) {
                             switch (value) {
+                              case 'filter':
+                                _pickReminderFilter(menuButtonContext);
                               case 'layout':
                                 _pickLayout(menuButtonContext);
                               case 'sort':
                                 _pickSortOrder(menuButtonContext);
                             }
                           },
-                          // Filter isn't offered here - it's already one
-                          // tap away via the reminder-visibility icon right
-                          // in the search field (see
-                          // reminder_visibility_button above), so a second
-                          // entry point for the same choice would just be
-                          // redundant.
                           itemBuilder: (context) => [
+                            PopupMenuItem(
+                              key: const Key('notes_view_menu_filter'),
+                              value: 'filter',
+                              child: ListTile(
+                                leading: Icon(
+                                  _reminderVisibilityIcon(viewState.filter),
+                                ),
+                                title: const Text('Filter'),
+                                subtitle: Text(viewState.filter.label),
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
                             PopupMenuItem(
                               value: 'layout',
                               child: ListTile(
