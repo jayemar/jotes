@@ -58,6 +58,17 @@ class NoteEditorScreen extends ConsumerStatefulWidget {
 class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
   final _bodyEditorKey = GlobalKey<NoteBodyEditorState>();
   final _titleFocusNode = FocusNode();
+  // canRequestFocus: false so clicking/tapping this button never steals
+  // focus from the body editor's own TextField first - on desktop/web,
+  // a focusable widget normally takes focus the instant it's clicked,
+  // which fires NoteBodyEditorState._onEditFocusChanged synchronously
+  // and flips it out of edit mode *before* the PopScope handler below
+  // ever gets to check isEditingBody, making the "back out of edit mode
+  // first" branch never trigger - back always closed the whole note on
+  // the very first click while actively typing. Touch doesn't have this
+  // problem (tapping a button on Android doesn't shift focus the same
+  // way), which is why this only ever showed up on desktop/web.
+  final _backButtonFocusNode = FocusNode(canRequestFocus: false);
   late TextEditingController _titleCtrl;
   late String _currentBody;
   late int _colorIndex;
@@ -144,6 +155,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
     _autosaveTimer?.cancel();
     _titleCtrl.dispose();
     _titleFocusNode.dispose();
+    _backButtonFocusNode.dispose();
     super.dispose();
   }
 
@@ -768,6 +780,15 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
           backgroundColor: bgColor,
           elevation: 0,
           foregroundColor: textColor,
+          // Replaces the AppBar's own auto-inserted BackButton - see
+          // _backButtonFocusNode's own doc comment for why a plain
+          // focusable one races with exiting edit mode.
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            tooltip: 'Back',
+            focusNode: _backButtonFocusNode,
+            onPressed: () => Navigator.maybePop(context),
+          ),
           actions: [
             _ReminderPillButton(
               reminderAt: _reminderAt,
@@ -980,9 +1001,9 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
   /// Builds one bottom-toolbar icon button for [tool] - which
   /// NoteBodyEditorState method it calls and whether it's currently
   /// enabled both follow directly from [tool] itself; only bold/italic/
-  /// strikethrough/code/moveUp/moveDown/cutLine/paste/undo/insertNoteLink
-  /// can be disabled (each needs an active cursor, or - for undo -
-  /// something to actually undo), matching exactly how these tools
+  /// strikethrough/code/moveUp/moveDown/indent/outdent/cutLine/paste/undo/
+  /// insertNoteLink can be disabled (each needs an active cursor, or - for
+  /// undo - something to actually undo), matching exactly how these tools
   /// already behaved before becoming user-reorderable/hideable (see
   /// NoteToolbarTool).
   Widget _toolButton(NoteToolbarTool tool, Color textColor) {
@@ -1006,6 +1027,12 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
         isEditing ? () => _bodyEditorKey.currentState?.moveLineUp() : null,
       NoteToolbarTool.moveDown =>
         isEditing ? () => _bodyEditorKey.currentState?.moveLineDown() : null,
+      NoteToolbarTool.indent =>
+        isEditing ? () => _bodyEditorKey.currentState?.indentCurrentLine() : null,
+      NoteToolbarTool.outdent =>
+        isEditing
+            ? () => _bodyEditorKey.currentState?.outdentCurrentLine()
+            : null,
       NoteToolbarTool.cutLine =>
         isEditing ? () => _bodyEditorKey.currentState?.cutLine() : null,
       NoteToolbarTool.paste =>

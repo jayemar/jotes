@@ -44,6 +44,9 @@ void main() {
       await _pumpScreen(tester);
 
       final cutLineRow = find.byKey(ValueKey(NoteToolbarTool.cutLine));
+      // See the same scroll-into-view reasoning as the "lists every tool"
+      // test above.
+      await tester.scrollUntilVisible(cutLineRow, 200);
       // The row's own drag handle is an Icon too, so this tool's own
       // scissors glyph plus that handle is 2, not 1.
       expect(
@@ -62,6 +65,7 @@ void main() {
       // A tool other than Cut line has no such extra Stack/Container -
       // just its own bare icon.
       final undoRow = find.byKey(ValueKey(NoteToolbarTool.undo));
+      await tester.scrollUntilVisible(undoRow, 200);
       expect(
         find.descendant(of: undoRow, matching: find.byType(Stack)),
         findsNothing,
@@ -90,9 +94,13 @@ void main() {
     (tester) async {
       final container = await _pumpScreen(tester);
 
-      await tester.tap(
-        find.byKey(const Key('note_toolbar_visibility_paste')),
+      final switchFinder = find.byKey(
+        const Key('note_toolbar_visibility_paste'),
       );
+      // See the same scroll-into-view reasoning in the "lists every tool"
+      // test above.
+      await tester.scrollUntilVisible(switchFinder, 200);
+      await tester.tap(switchFinder);
       await tester.pumpAndSettle();
 
       expect(

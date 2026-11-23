@@ -594,6 +594,91 @@ void main() {
     });
   });
 
+  group('indentListLine', () {
+    test('adds one level (2 spaces) of indent to a top-level checklist '
+        'line', () {
+      const text = '- [ ] Buy milk';
+      final result = indentListLine(text: text, cursorOffset: 10)!;
+      expect(result.text, '  - [ ] Buy milk');
+    });
+
+    test('adds one level of indent to a top-level bullet line', () {
+      const text = '- Buy milk';
+      final result = indentListLine(text: text, cursorOffset: 5)!;
+      expect(result.text, '  - Buy milk');
+    });
+
+    test('adds one level of indent to a top-level numbered line', () {
+      const text = '1. Buy milk';
+      final result = indentListLine(text: text, cursorOffset: 5)!;
+      expect(result.text, '  1. Buy milk');
+    });
+
+    test('returns null when already at the deepest level '
+        '(maxChecklistIndent)', () {
+      const text = '  - [ ] Buy milk';
+      expect(indentListLine(text: text, cursorOffset: 12), isNull);
+    });
+
+    test('returns null for a plain text line - Tab is left to do its '
+        'normal thing there', () {
+      const text = 'Just some text';
+      expect(indentListLine(text: text, cursorOffset: 5), isNull);
+    });
+
+    test('only indents the line the cursor is actually on, in a '
+        'multi-line body', () {
+      const text = '- First\n- Second\n- Third';
+      final result = indentListLine(
+        text: text,
+        cursorOffset: text.indexOf('Second') + 2,
+      )!;
+      expect(result.text, '- First\n  - Second\n- Third');
+    });
+
+    test('keeps the cursor on the same character of the line\'s own text, '
+        'shifted by the new indent', () {
+      const text = '- Buy milk';
+      // Cursor right after "Buy" (5 chars into the line).
+      final result = indentListLine(text: text, cursorOffset: 5)!;
+      expect(result.text.indexOf('Buy'), 4); // "  - Buy milk"
+      expect(result.selection.baseOffset, 7);
+    });
+  });
+
+  group('outdentListLine', () {
+    test('removes one level of indent from a sub-item checklist line', () {
+      const text = '  - [ ] Buy milk';
+      final result = outdentListLine(text: text, cursorOffset: 12)!;
+      expect(result.text, '- [ ] Buy milk');
+    });
+
+    test('removes one level of indent from a sub-item bullet line', () {
+      const text = '  - Buy milk';
+      final result = outdentListLine(text: text, cursorOffset: 7)!;
+      expect(result.text, '- Buy milk');
+    });
+
+    test('returns null when already at the top level (indent 0)', () {
+      const text = '- Buy milk';
+      expect(outdentListLine(text: text, cursorOffset: 5), isNull);
+    });
+
+    test('returns null for a plain text line', () {
+      const text = 'Just some text';
+      expect(outdentListLine(text: text, cursorOffset: 5), isNull);
+    });
+
+    test('keeps the cursor on the same character of the line\'s own text, '
+        'shifted back by the removed indent', () {
+      const text = '  - Buy milk';
+      // Cursor right after "Buy" (7 chars into the line).
+      final result = outdentListLine(text: text, cursorOffset: 7)!;
+      expect(result.text.indexOf('Buy'), 2); // "- Buy milk"
+      expect(result.selection.baseOffset, 5);
+    });
+  });
+
   group('toggleLineMarker', () {
     test('adds the marker to a plain-text line, placing the cursor right '
         'after it, unchanged relative to the line\'s own text', () {
@@ -2374,6 +2459,95 @@ void main() {
       expect(find.byType(Checkbox), findsNWidgets(2));
     });
 
+    testWidgets('indentCurrentLine indents the currently-edited list line '
+        'one level', (tester) async {
+      final key = GlobalKey<NoteBodyEditorState>();
+      String latest = '';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NoteBodyEditor(
+              key: key,
+              initialBody: '- [ ] first',
+              textColor: Colors.black,
+              hintColor: Colors.black38,
+              linkColor: Colors.blue,
+              onChanged: (body) => latest = body,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('first'));
+      await tester.pumpAndSettle();
+
+      key.currentState!.indentCurrentLine();
+      await tester.pumpAndSettle();
+
+      expect(latest, '  - [ ] first');
+    });
+
+    testWidgets('outdentCurrentLine outdents the currently-edited list '
+        'line one level', (tester) async {
+      final key = GlobalKey<NoteBodyEditorState>();
+      String latest = '';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NoteBodyEditor(
+              key: key,
+              initialBody: '  - [ ] first',
+              textColor: Colors.black,
+              hintColor: Colors.black38,
+              linkColor: Colors.blue,
+              onChanged: (body) => latest = body,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('first'));
+      await tester.pumpAndSettle();
+
+      key.currentState!.outdentCurrentLine();
+      await tester.pumpAndSettle();
+
+      expect(latest, '- [ ] first');
+    });
+
+    testWidgets(
+      'indentCurrentLine/outdentCurrentLine are a no-op while not '
+      'currently editing - there is no "current line" without an active '
+      'cursor',
+      (tester) async {
+        final key = GlobalKey<NoteBodyEditorState>();
+        String latest = '';
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: NoteBodyEditor(
+                key: key,
+                initialBody: '- [ ] first',
+                textColor: Colors.black,
+                hintColor: Colors.black38,
+                linkColor: Colors.blue,
+                onChanged: (body) => latest = body,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        key.currentState!.indentCurrentLine();
+        key.currentState!.outdentCurrentLine();
+        await tester.pumpAndSettle();
+
+        expect(latest, isEmpty);
+      },
+    );
+
     testWidgets(
       "dragging a checklist item's drag handle down reorders it within "
       'its run',
@@ -2946,6 +3120,37 @@ void main() {
     });
 
     group('view/edit mode switching', () {
+      testWidgets('pressing Escape while editing exits edit mode, same as '
+          'tapping elsewhere - useful on desktop/web, where there is a '
+          'real Escape key to press (unlike most on-screen Android '
+          'keyboards)', (tester) async {
+        final key = GlobalKey<NoteBodyEditorState>();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: NoteBodyEditor(
+                key: key,
+                initialBody: 'plain text',
+                textColor: Colors.black,
+                hintColor: Colors.black38,
+                linkColor: Colors.blue,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('plain text'));
+        await tester.pumpAndSettle();
+        expect(key.currentState!.isEditingBody, isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+
+        expect(key.currentState!.isEditingBody, isFalse);
+      });
+
       testWidgets('tapping a paragraph enters edit mode with the cursor '
           'near the tapped position, not just at the start or end', (
         tester,

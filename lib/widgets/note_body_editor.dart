@@ -2,7 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, TextInputFormatter;
+    show
+        Clipboard,
+        ClipboardData,
+        KeyDownEvent,
+        KeyEvent,
+        LogicalKeyboardKey,
+        TextInputFormatter;
 
 import '../models/note.dart';
 import 'note_body_view.dart';
@@ -94,6 +100,64 @@ LineMarkerMatch? matchAnyLineMarker(String lineAfterIndent) {
     return LineMarkerMatch(text, lineAfterIndent.length - text.length);
   }
   return null;
+}
+
+/// If the line containing [cursorOffset] in [text] is a checklist/bullet/
+/// numbered list item (see [matchAnyLineMarker]) and isn't already at
+/// [maxChecklistIndent], returns the value with that line's indent
+/// increased by one level (2 spaces - the same on-disk convention
+/// [parseBodyWithOffsets] reads back). The core logic behind the
+/// toolbar's Indent tool (see NoteBodyEditorState.indentCurrentLine) -
+/// not a keyboard Tab binding, since most on-screen Android keyboards
+/// have no Tab key to press at all. Returns null for a line that isn't a
+/// list item at all, or one already at the deepest level - either way
+/// there's nothing for this editor to do.
+TextEditingValue? indentListLine({required String text, required int cursorOffset}) =>
+    _reindentListLine(text: text, cursorOffset: cursorOffset, by: 1);
+
+/// The Outdent tool's counterpart to [indentListLine] - decreases a list
+/// line's indent by one level, down to a minimum of 0 (a top-level
+/// item). Same "null means nothing to do" contract.
+TextEditingValue? outdentListLine({required String text, required int cursorOffset}) =>
+    _reindentListLine(text: text, cursorOffset: cursorOffset, by: -1);
+
+TextEditingValue? _reindentListLine({
+  required String text,
+  required int cursorOffset,
+  required int by,
+}) {
+  final lineStart = cursorOffset <= 0
+      ? 0
+      : text.lastIndexOf('\n', cursorOffset - 1) + 1;
+  final nextNewline = text.indexOf('\n', lineStart);
+  final lineEnd = nextNewline == -1 ? text.length : nextNewline;
+  final line = text.substring(lineStart, lineEnd);
+  final leadingSpaces = _leadingSpacesPattern.firstMatch(line)!.group(1) ?? '';
+  final lineAfterIndent = line.substring(leadingSpaces.length);
+  if (matchAnyLineMarker(lineAfterIndent) == null) return null;
+
+  // Clamped the same defensive way parseBodyWithOffsets reads indent back
+  // (irregular/hand-edited leading spaces, an odd count or more than
+  // maxChecklistIndent levels' worth, are matched to whichever level they
+  // already display as, not trusted as a deeper level of their own).
+  final currentIndent = (leadingSpaces.length ~/ 2).clamp(0, maxChecklistIndent);
+  final newIndent = (currentIndent + by).clamp(0, maxChecklistIndent);
+  if (newIndent == currentIndent) return null;
+
+  final newLeadingSpaces = '  ' * newIndent;
+  final indentEnd = lineStart + leadingSpaces.length;
+  final delta = newLeadingSpaces.length - leadingSpaces.length;
+  // A cursor within the old indent itself (rather than past it, in the
+  // line's actual text) lands at the start of the new indent's own text
+  // instead of somewhere mid-whitespace that no longer means anything.
+  final newCursorOffset = cursorOffset >= indentEnd
+      ? cursorOffset + delta
+      : lineStart + newLeadingSpaces.length;
+
+  return TextEditingValue(
+    text: text.replaceRange(lineStart, indentEnd, newLeadingSpaces),
+    selection: TextSelection.collapsed(offset: newCursorOffset),
+  );
 }
 
 /// Toggles the line containing [cursorOffset] in [text] between plain text
@@ -811,6 +875,7 @@ class NoteBodyEditorState extends State<NoteBodyEditor> {
     _rawBody = widget.initialBody;
     _editController = TextEditingController(text: _rawBody);
     _editFocusNode.addListener(_onEditFocusChanged);
+    _editFocusNode.onKeyEvent = _handleEditKeyEvent;
     if (widget.autofocusFirst) {
       // A brand-new note has nothing to view yet - go straight to typing
       // instead of making the user tap into an empty view first.
@@ -834,6 +899,20 @@ class NoteBodyEditorState extends State<NoteBodyEditor> {
       setState(() => _mode = _Mode.view);
       widget.onModeChanged?.call();
     }
+  }
+
+  /// Pressing Escape while editing the body exits edit mode, same as
+  /// tapping elsewhere already does - useful specifically on desktop/
+  /// web, where there's a real keyboard to press it on (unlike most
+  /// on-screen Android keyboards, which don't have an Escape key at
+  /// all). Left alone for every other key.
+  KeyEventResult _handleEditKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.escape) {
+      return KeyEventResult.ignored;
+    }
+    exitEditMode();
+    return KeyEventResult.handled;
   }
 
   /// Switches to edit mode with the cursor at [cursorOffset] into the raw
@@ -1086,6 +1165,36 @@ class NoteBodyEditorState extends State<NoteBodyEditor> {
       text: _editController.text,
       cursorOffset: selection.baseOffset,
       direction: direction,
+    );
+    if (newValue == null) return;
+    _rawBody = newValue.text;
+    setState(() => _editController.value = newValue);
+    widget.onChanged(_rawBody);
+  }
+
+  /// Indents/outdents the checklist/bullet/numbered list line the cursor
+  /// is currently on by one level (see [indentListLine]/[outdentListLine])
+  /// - a no-op while not editing a specific line (same reasoning as
+  /// [_moveLine]), on a line that isn't a list item, or already at the
+  /// min/max indent. Exposed for the toolbar's Indent/Outdent buttons via
+  /// `GlobalKey<NoteBodyEditorState>` - not a keyboard Tab binding, since
+  /// most on-screen Android keyboards have no Tab key to press at all.
+  void indentCurrentLine() => _reindentCurrentLine(indentListLine);
+
+  /// See [indentCurrentLine].
+  void outdentCurrentLine() => _reindentCurrentLine(outdentListLine);
+
+  void _reindentCurrentLine(
+    TextEditingValue? Function({required String text, required int cursorOffset})
+    reindent,
+  ) {
+    if (_mode != _Mode.edit) return;
+    final selection = _editController.selection;
+    if (!selection.isValid) return;
+
+    final newValue = reindent(
+      text: _editController.text,
+      cursorOffset: selection.baseOffset,
     );
     if (newValue == null) return;
     _rawBody = newValue.text;

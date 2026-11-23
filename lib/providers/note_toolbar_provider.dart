@@ -19,6 +19,8 @@ enum NoteToolbarTool {
   code(Icons.code, 'Code'),
   moveUp(Icons.arrow_upward_outlined, 'Move line up'),
   moveDown(Icons.arrow_downward_outlined, 'Move line down'),
+  indent(Icons.format_indent_increase, 'Indent'),
+  outdent(Icons.format_indent_decrease, 'Outdent'),
   cutLine(Icons.content_cut, 'Cut line'),
   paste(Icons.content_paste, 'Paste'),
   undo(Icons.undo, 'Undo'),

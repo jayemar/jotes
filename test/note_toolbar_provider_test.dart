@@ -119,6 +119,8 @@ void main() {
         NoteToolbarTool.italic,
         NoteToolbarTool.strikethrough,
         NoteToolbarTool.code,
+        NoteToolbarTool.indent,
+        NoteToolbarTool.outdent,
         NoteToolbarTool.insertNoteLink,
       ]);
       expect(state.hidden, {NoteToolbarTool.moveDown});

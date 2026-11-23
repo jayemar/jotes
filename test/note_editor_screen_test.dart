@@ -880,6 +880,56 @@ void _mainWidgetTests() {
     },
   );
 
+  testWidgets(
+    'the indent/outdent toolbar buttons are disabled until the body is '
+    'actively being edited, then indent/outdent the current list line',
+    (tester) async {
+      final note = _existingNote(body: '- [ ] first');
+      final notifier = _RecordingNotesNotifier([note]);
+      final container = ProviderContainer(
+        overrides: [notesProvider.overrideWith(() => notifier)],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(home: NoteEditorScreen(existing: note)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Finder indentButton() =>
+          find.widgetWithIcon(IconButton, Icons.format_indent_increase);
+      Finder outdentButton() =>
+          find.widgetWithIcon(IconButton, Icons.format_indent_decrease);
+      expect(tester.widget<IconButton>(indentButton()).onPressed, isNull);
+      expect(tester.widget<IconButton>(outdentButton()).onPressed, isNull);
+
+      final bodyState = tester.state<NoteBodyEditorState>(
+        find.byType(NoteBodyEditor),
+      );
+      bodyState.focusBody();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<IconButton>(indentButton()).onPressed,
+        isNotNull,
+      );
+
+      await tester.tap(indentButton());
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.testTextInput.editingState?['text'],
+        '  - [ ] first',
+      );
+
+      await tester.tap(outdentButton());
+      await tester.pumpAndSettle();
+
+      expect(tester.testTextInput.editingState?['text'], '- [ ] first');
+    },
+  );
+
   group('bottom toolbar (see NoteToolbarTool)', () {
     testWidgets(
       'shows Cut line and Paste alongside the original tools by default',
@@ -1537,6 +1587,45 @@ void _mainWidgetTests() {
       // _dirty used to stamp a fresh `updated` on a no-op close, which
       // "sort by last edited" then read as a real edit).
       await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(notifier.saved, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'tapping the back button (as a mouse/touch click, not the hardware/'
+    'gesture back) while the body editor is mid-edit also backs out of '
+    'edit mode first, rather than closing the note on the very first '
+    'click - regression test for the back button stealing focus from the '
+    'body TextField before the pop handler could see edit mode was still '
+    'active',
+    (tester) async {
+      final note = _existingNote(body: 'plain text');
+      final notifier = _RecordingNotesNotifier();
+      final container = ProviderContainer(
+        overrides: [notesProvider.overrideWith(() => notifier)],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(home: NoteEditorScreen(existing: note)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('plain text'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsWidgets);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Set reminder'), findsOneWidget);
+      expect(notifier.saved, isEmpty);
+
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
 
       expect(notifier.saved, isEmpty);
