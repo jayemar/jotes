@@ -627,7 +627,9 @@ Future<void> handleBackgroundReminderAction(
       await NotificationService.instance.cancel(note.notificationId);
     } catch (_) {}
 
-    final newReminderAt = await SnoozeSettings.instance.resolveNext();
+    final newReminderAt = await SnoozeSettings.instance.resolveNext(
+      originalReminderAt: note.reminderAt,
+    );
 
     final snoozedAt = DateTime.now();
     final updated = note.copyWith(

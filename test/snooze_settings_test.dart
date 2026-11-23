@@ -162,6 +162,51 @@ void main() {
         DateTime(2026, 7, 31, 10),
       );
     });
+
+    test('sameTimeAsOriginalTomorrow resolves to tomorrow at the note\'s '
+        'own original reminder time, not a persisted setting - "set for '
+        '10am, snoozed at 11am" resolves to 10am tomorrow', () async {
+      await SnoozeSettings.instance.setMode(
+        SnoozeMode.sameTimeAsOriginalTomorrow,
+      );
+      final elevenAm = DateTime(2026, 7, 30, 11);
+
+      expect(
+        await SnoozeSettings.instance.resolveNext(
+          now: elevenAm,
+          originalReminderAt: DateTime(2026, 7, 30, 10),
+        ),
+        DateTime(2026, 7, 31, 10),
+      );
+    });
+
+    test('sameTimeAsOriginalTomorrow resolves to later today if the '
+        'original time has not actually happened yet relative to now - '
+        'same "always a future time" shape as timeOfDay', () async {
+      await SnoozeSettings.instance.setMode(
+        SnoozeMode.sameTimeAsOriginalTomorrow,
+      );
+
+      expect(
+        await SnoozeSettings.instance.resolveNext(
+          now: now, // 10am
+          originalReminderAt: DateTime(2026, 7, 30, 18), // 6pm
+        ),
+        DateTime(2026, 7, 30, 18),
+      );
+    });
+
+    test('sameTimeAsOriginalTomorrow falls back to now\'s own time of day '
+        'if no original is given', () async {
+      await SnoozeSettings.instance.setMode(
+        SnoozeMode.sameTimeAsOriginalTomorrow,
+      );
+
+      expect(
+        await SnoozeSettings.instance.resolveNext(now: now),
+        DateTime(2026, 7, 31, 10),
+      );
+    });
   });
 
   group('pullFromServer', () {

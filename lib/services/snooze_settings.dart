@@ -14,14 +14,19 @@ const _snoozeTimeOfDayMinutesPrefsKey = 'snooze_time_of_day_minutes';
 /// opening the app. A few fixed presets cover the common case with zero
 /// setup; [custom] and [timeOfDay] exist for everything else - an arbitrary
 /// delay, or "always push it to a specific time of day" (e.g. after work),
-/// respectively.
+/// respectively. [sameTimeAsOriginalTomorrow] is like [timeOfDay] but
+/// without a fixed, globally-configured clock time - it reads the
+/// snoozed note's own original reminder time instead, so "set for 10am,
+/// snoozed at 11am" resolves to 10am tomorrow rather than a time this
+/// setting itself has no memory of.
 enum SnoozeMode {
   fifteenMinutes('15 minutes'),
   thirtyMinutes('30 minutes'),
   oneHour('1 hour'),
   threeHours('3 hours'),
   custom('Custom delay'),
-  timeOfDay('Time of day');
+  timeOfDay('Time of day'),
+  sameTimeAsOriginalTomorrow('Same time tomorrow');
 
   const SnoozeMode(this.label);
 
@@ -148,8 +153,14 @@ class SnoozeSettings {
 
   /// Resolves the currently configured snooze setting to an actual point
   /// in time, relative to [now] (defaults to the real current time -
-  /// overridable for tests).
-  Future<DateTime> resolveNext({DateTime? now}) async {
+  /// overridable for tests). [originalReminderAt] is the note's own
+  /// reminder time before this snooze - only meaningful for (and required
+  /// by) [SnoozeMode.sameTimeAsOriginalTomorrow]; every other mode ignores
+  /// it.
+  Future<DateTime> resolveNext({
+    DateTime? now,
+    DateTime? originalReminderAt,
+  }) async {
     final effectiveNow = now ?? DateTime.now();
     switch (await getMode()) {
       case SnoozeMode.fifteenMinutes:
@@ -174,6 +185,24 @@ class SnoozeSettings {
         );
         // Already passed for today (or is right now) - push to the same
         // time tomorrow instead, so this always resolves to a future time.
+        return candidate.isAfter(effectiveNow)
+            ? candidate
+            : candidate.add(const Duration(days: 1));
+      case SnoozeMode.sameTimeAsOriginalTomorrow:
+        // Falls back to effectiveNow's own time of day if the caller
+        // somehow has no original to give (shouldn't happen in
+        // practice - Snooze only ever applies to a note that already had
+        // a reminderAt) - same "always resolves to a future time" shape
+        // as timeOfDay above, just reading the note's own time instead
+        // of a persisted setting.
+        final original = originalReminderAt ?? effectiveNow;
+        final candidate = DateTime(
+          effectiveNow.year,
+          effectiveNow.month,
+          effectiveNow.day,
+          original.hour,
+          original.minute,
+        );
         return candidate.isAfter(effectiveNow)
             ? candidate
             : candidate.add(const Duration(days: 1));
