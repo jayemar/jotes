@@ -726,88 +726,8 @@ void main() {
     );
   });
 
-  group('the Notification icon row', () {
-    testWidgets('defaults to "Default"', (tester) async {
-      await _pumpAndOpen(tester);
-
-      expect(
-        tester
-            .widget<ListTile>(find.byKey(const Key('reminder_edit_icon')))
-            .subtitle,
-        isA<Text>().having((t) => t.data, 'data', 'Default'),
-      );
-    });
-
-    testWidgets('shows whatever initialIcon was passed in', (tester) async {
-      await _pumpAndOpen(
-        tester,
-        initialReminderAt: DateTime.now().add(const Duration(hours: 1)),
-        initialIcon: NotificationIconOption.atom,
-      );
-
-      expect(
-        tester
-            .widget<ListTile>(find.byKey(const Key('reminder_edit_icon')))
-            .subtitle,
-        isA<Text>().having((t) => t.data, 'data', 'Atom'),
-      );
-    });
-
-    testWidgets(
-      'opens a menu of every icon option with a preview next to its name, '
-      'current choice checked, and selecting one updates the row',
-      (tester) async {
-        await _pumpAndOpen(tester);
-
-        await tester.tap(find.byKey(const Key('reminder_edit_icon')));
-        await tester.pumpAndSettle();
-
-        for (final option in NotificationIconOption.values) {
-          final optionFinder = find.byKey(
-            Key('reminder_icon_option_${option.name}'),
-          );
-          expect(optionFinder, findsOneWidget);
-          // The default option's preview is its real PNG glyph; every
-          // other option's preview is hand-drawn via CustomPaint (see
-          // _NotificationIconGlyphPainter) - either way, some preview
-          // widget is present next to the option's name.
-          final previewFinder = option == NotificationIconOption.defaultIcon
-              ? find.byType(Image)
-              : find.byType(CustomPaint);
-          expect(
-            find.descendant(of: optionFinder, matching: previewFinder),
-            findsWidgets,
-          );
-        }
-        expect(
-          tester
-              .widget<ListTile>(
-                find.descendant(
-                  of: find.byKey(
-                    Key(
-                      'reminder_icon_option_'
-                      '${NotificationIconOption.defaultIcon.name}',
-                    ),
-                  ),
-                  matching: find.byType(ListTile),
-                ),
-              )
-              .trailing,
-          isNotNull,
-        );
-
-        await tester.tap(
-          find.byKey(const Key('reminder_icon_option_shamrock')),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Shamrock'), findsOneWidget);
-      },
-    );
-  });
-
-  group('saving carries sound/icon choices back in ReminderSet', () {
-    testWidgets('the chosen sound and icon are both included', (tester) async {
+  group('saving carries the chosen sound back in ReminderSet', () {
+    testWidgets('the chosen sound is included', (tester) async {
       messenger.setMockMethodCallHandler(_soundsChannel, (call) async {
         return [
           {'uri': 'content://media/internal/audio/media/1', 'title': 'Chime'},
@@ -848,11 +768,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('reminder_edit_icon')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('reminder_icon_option_atom')));
-      await tester.pumpAndSettle();
-
       await tester.tap(find.byKey(const Key('reminder_edit_save')));
       await tester.pumpAndSettle();
 
@@ -860,7 +775,6 @@ void main() {
       final set = result as ReminderSet;
       expect(set.soundUri, 'content://media/internal/audio/media/1');
       expect(set.soundTitle, 'Chime');
-      expect(set.icon, NotificationIconOption.atom);
     });
   });
 }
