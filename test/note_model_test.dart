@@ -177,7 +177,21 @@ void main() {
       final result = noteAfterDismiss(note);
 
       expect(result.reminderResolved, isFalse);
-      expect(result.reminderAt, reminderAt.add(const Duration(days: 1)));
+      // Not reminderAt.add(Duration(days: 1)) - nextRuleOccurrence
+      // reconstructs the next occurrence from explicit date fields (DST-
+      // safe; see repeat_rule.dart), which also means it carries only
+      // minute precision forward, not reminderAt's own seconds/
+      // microseconds.
+      expect(
+        result.reminderAt,
+        DateTime(
+          reminderAt.year,
+          reminderAt.month,
+          reminderAt.day + 1,
+          reminderAt.hour,
+          reminderAt.minute,
+        ),
+      );
       expect(result.repeatOccurrenceNumber, 2);
       // A dismiss still counts as "handled" even though this cycle rolls
       // forward unresolved rather than staying resolved.

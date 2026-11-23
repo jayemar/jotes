@@ -315,15 +315,27 @@ class RepeatRule {
 /// Zone-anchoring (see [RepeatRule.followsLocalTime]) is handled entirely
 /// by [from]'s own runtime type rather than a parameter here:
 /// [nextRuleOccurrence] converts [from] into a [tz.TZDateTime] in the
-/// rule's anchor zone exactly once, up front, when the rule is fixed.
-/// `.add()` on a [tz.TZDateTime] already preserves its zone (see the
-/// `timezone` package), so the daily/weekly branches need no changes at
-/// all; only monthly/yearly's literal `DateTime(...)` construction would
-/// otherwise silently discard that anchoring, so [_sameZoneDateTime]
-/// reconstructs the result using whatever kind [from] already was.
+/// rule's anchor zone exactly once, up front, when the rule is fixed;
+/// [_sameZoneDateTime] then reconstructs every subsequent step using
+/// whatever kind [from] already was.
+///
+/// Every branch here reconstructs the result from explicit year/month/
+/// day/hour/minute fields via [_sameZoneDateTime] rather than calling
+/// `.add(Duration(...))` on [from] directly - `Duration` is a fixed
+/// span (a day is always exactly 24 hours, a week exactly 168), which
+/// silently drifts the wall-clock hour by one across a daylight-saving
+/// transition (confirmed directly against both plain [DateTime] and
+/// [tz.TZDateTime] - the latter's own `add()` just forwards to
+/// `native.add(duration)`, so it's no safer than the former despite
+/// looking zone-aware). Field-based construction doesn't have this
+/// problem: `DateTime(year, month, day + 1, hour, minute)` - or the
+/// [tz.TZDateTime] equivalent - always resolves to whatever instant
+/// that wall-clock reading actually corresponds to, DST included, the
+/// same way monthly/yearly's own month/year-overflowing field math
+/// already relied on before this fix existed.
 DateTime _advanceOnce(DateTime from, RepeatRule rule) {
   return switch (rule.frequency) {
-    RepeatFrequency.daily => from.add(Duration(days: rule.interval)),
+    RepeatFrequency.daily => _addDays(from, rule.interval),
     RepeatFrequency.weekly => _advanceWeekly(from, rule),
     RepeatFrequency.monthly => _sameZoneDateTime(
       from,
@@ -370,19 +382,33 @@ DateTime _sameZoneDateTime(
 /// Monday two full weeks after this week's Monday, not next week's.
 DateTime _advanceWeekly(DateTime from, RepeatRule rule) {
   if (rule.weekdays.isEmpty) {
-    return from.add(Duration(days: 7 * rule.interval));
+    return _addDays(from, 7 * rule.interval);
   }
   final sortedDays = rule.weekdays.toList()..sort();
   final currentWeekday = from.weekday;
   for (final day in sortedDays) {
     if (day > currentWeekday) {
-      return from.add(Duration(days: day - currentWeekday));
+      return _addDays(from, day - currentWeekday);
     }
   }
   final daysToWeekEnd = 7 - currentWeekday;
   final extraWeeks = 7 * (rule.interval - 1);
-  return from.add(Duration(days: daysToWeekEnd + sortedDays.first + extraWeeks));
+  return _addDays(from, daysToWeekEnd + sortedDays.first + extraWeeks);
 }
+
+/// [days] ahead of [from], reconstructed from explicit fields via
+/// [_sameZoneDateTime] rather than `from.add(Duration(days: days))` -
+/// see [_advanceOnce]'s own doc comment for why: a day-count `Duration`
+/// is a fixed span, which drifts the wall-clock hour across a
+/// daylight-saving transition, where field-based construction doesn't.
+DateTime _addDays(DateTime from, int days) => _sameZoneDateTime(
+  from,
+  from.year,
+  from.month,
+  from.day + days,
+  from.hour,
+  from.minute,
+);
 
 /// Whether the occurrence at [date], numbered [occurrenceNumber] (1 =
 /// first ever), is past [rule]'s own [RepeatEnd] - see

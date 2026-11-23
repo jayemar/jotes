@@ -363,9 +363,21 @@ void main() {
       expect(enqueued, 1);
       final stored = await DbService.instance.getById('dismiss-repeating');
       expect(stored!.reminderResolved, isFalse);
+      // Not reminderAt.add(Duration(days: 1)) - nextRuleOccurrence
+      // reconstructs the next occurrence from explicit date fields (DST-
+      // safe; see repeat_rule.dart), which also means it carries only
+      // minute precision forward, not reminderAt's own seconds/
+      // milliseconds.
+      final expected = DateTime(
+        reminderAt.year,
+        reminderAt.month,
+        reminderAt.day + 1,
+        reminderAt.hour,
+        reminderAt.minute,
+      );
       expect(
         stored.reminderAt!.millisecondsSinceEpoch,
-        reminderAt.add(const Duration(days: 1)).millisecondsSinceEpoch,
+        expected.millisecondsSinceEpoch,
       );
       expect(scheduled, hasLength(1));
       expect(scheduled.single.id, 'dismiss-repeating');
@@ -474,6 +486,42 @@ void main() {
       final expected = today9am.isAfter(now)
           ? today9am
           : today9am.add(const Duration(days: 1));
+      expect(stored!.reminderAt, expected);
+      expect(scheduled, hasLength(1));
+    });
+
+    test('Snooze respects a configured "same time tomorrow", reading the '
+        "note's own original reminderAt rather than any persisted clock "
+        'time', () async {
+      await SnoozeSettings.instance.setMode(
+        SnoozeMode.sameTimeAsOriginalTomorrow,
+      );
+      final scheduled = <Note>[];
+      NotificationService.instance.debugOnSchedule = scheduled.add;
+      // Original reminder was for 8am - whatever time "now" actually is
+      // when this test runs, 8am today has already passed by the time a
+      // note can be snoozed, so this should resolve to 8am tomorrow.
+      final now = DateTime.now();
+      final originalReminderAt = DateTime(now.year, now.month, now.day, 8);
+      final note = _note(
+        id: 'snooze-same-time-tomorrow',
+        reminderAt: originalReminderAt,
+      );
+      await DbService.instance.upsert(note);
+
+      await handleBackgroundReminderAction(
+        _actionResponse(
+          payload: 'snooze-same-time-tomorrow',
+          actionId: 'snooze',
+        ),
+      );
+
+      final stored = await DbService.instance.getById(
+        'snooze-same-time-tomorrow',
+      );
+      final expected = originalReminderAt.isAfter(now)
+          ? originalReminderAt
+          : originalReminderAt.add(const Duration(days: 1));
       expect(stored!.reminderAt, expected);
       expect(scheduled, hasLength(1));
     });

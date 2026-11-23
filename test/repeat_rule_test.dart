@@ -655,6 +655,72 @@ void main() {
         // the one that takes over after it.
         expect(tzResult.timeZoneOffset, const Duration(hours: -7));
       });
+
+      // These two cover the actual bug (not just the gap/overlap edge
+      // cases above): _advanceOnce/_advanceWeekly used to call
+      // `from.add(Duration(days: N))`, which is a fixed-length span, not
+      // a calendar day - it silently shifted the wall-clock hour by one
+      // across *any* DST transition the step crossed, not just a time
+      // that happens to land inside the gap/overlap hour itself.
+      // Verified directly against both plain DateTime and
+      // tz.TZDateTime.add() before fixing this (the latter just forwards
+      // to `native.add(duration)`, so it isn't any safer despite looking
+      // zone-aware) - fixed by reconstructing from explicit fields
+      // instead (see _sameZoneDateTime/_addDays), the same technique
+      // monthly/yearly already used. Fixed-zone mode is used here since
+      // tz.getLocation's own bundled zone database makes these fully
+      // deterministic regardless of whatever timezone this test happens
+      // to run in - _advanceOnce/_advanceWeekly/_addDays are the same
+      // shared functions a follows-local-time rule goes through too, so
+      // this equally covers that default mode.
+      test('a fixed daily reminder at a normal (non-gap) time keeps the '
+          'same wall-clock hour across a spring-forward transition, not '
+          'shifted an hour later', () {
+        final from = DateTime(2026, 3, 7, 9); // the day before, 9am
+        final rule = RepeatRule(
+          frequency: RepeatFrequency.daily,
+          followsLocalTime: false,
+          timezone: 'America/Los_Angeles',
+        );
+
+        final result = nextRuleOccurrence(
+          from,
+          1,
+          rule,
+          now: DateTime(2026, 3, 7, 10),
+        );
+
+        final tzResult = result!.reminderAt as tz.TZDateTime;
+        expect(tzResult.year, 2026);
+        expect(tzResult.month, 3);
+        expect(tzResult.day, 8);
+        expect(tzResult.hour, 9);
+        expect(tzResult.minute, 0);
+      });
+
+      test('a fixed weekly reminder keeps the same wall-clock hour across '
+          'a fall-back transition, not shifted an hour earlier', () {
+        final from = DateTime(2026, 10, 25, 9); // a week before, 9am
+        final rule = RepeatRule(
+          frequency: RepeatFrequency.weekly,
+          followsLocalTime: false,
+          timezone: 'America/Los_Angeles',
+        );
+
+        final result = nextRuleOccurrence(
+          from,
+          1,
+          rule,
+          now: DateTime(2026, 10, 25, 10),
+        );
+
+        final tzResult = result!.reminderAt as tz.TZDateTime;
+        expect(tzResult.year, 2026);
+        expect(tzResult.month, 11);
+        expect(tzResult.day, 1);
+        expect(tzResult.hour, 9);
+        expect(tzResult.minute, 0);
+      });
     });
   });
 }
