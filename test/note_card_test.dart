@@ -100,6 +100,15 @@ void main() {
     );
   });
 
+  testWidgets('a heading line renders as bold text, not the raw "#" '
+      'markdown syntax', (tester) async {
+    await _pump(tester, _note(body: '## Shopping list'));
+
+    expect(find.text('Shopping list'), findsOneWidget);
+    expect(find.textContaining('##'), findsNothing);
+    expect(_spanStyle(tester, 'Shopping list').fontWeight, FontWeight.bold);
+  });
+
   testWidgets('mixed plain text and checklist items both render in the '
       'same card', (tester) async {
     await _pump(

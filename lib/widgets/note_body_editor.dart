@@ -35,6 +35,13 @@ final RegExp _checklistLinePattern = RegExp(r'^- \[( |x)\](?: (.*))?$');
 final RegExp _bulletLinePattern = RegExp(r'^([-*])(?: (.*))?$');
 final RegExp _numberedLinePattern = RegExp(r'^(\d+)\.(?: (.*))?$');
 
+// Standard Markdown ATX heading syntax - 1-6 "#"s, then either a space
+// before the text or nothing else on the line (a bare "##" is an empty
+// heading, same "bare marker" convention as the list markers above).
+// Anchored start-to-end, so e.g. "##text" (no space) or 7+ "#"s don't
+// match at all and fall through to plain text, matching CommonMark.
+final RegExp _headingLinePattern = RegExp(r'^(#{1,6})(?: (.*))?$');
+
 final RegExp _leadingSpacesPattern = RegExp(r'^( *)');
 
 /// Result of classifying one line (with its leading indent already
@@ -70,11 +77,37 @@ ChecklistLineMatch? matchChecklistLine(String lineAfterIndent) {
   );
 }
 
-/// Generalizes [ChecklistLineMatch] to any of the three list-marker types
-/// this editor recognizes (checklist, bullet, numbered) - used by
-/// [toggleLineMarker], which only needs to know "is this line already some
-/// kind of list item, and if so, how much of it is marker versus text,"
-/// not which specific kind.
+/// Result of classifying one line (indent already stripped) as an ATX
+/// heading or not - see [matchHeadingLine].
+class HeadingLineMatch {
+  final int level; // 1-6, the number of leading "#"s.
+  final String text;
+  final int rawPrefixLength;
+  HeadingLineMatch({
+    required this.level,
+    required this.text,
+    required this.rawPrefixLength,
+  });
+}
+
+/// Classifies [lineAfterIndent] (indent spaces already stripped by the
+/// caller) as a heading or not - see [_headingLinePattern].
+HeadingLineMatch? matchHeadingLine(String lineAfterIndent) {
+  final match = _headingLinePattern.firstMatch(lineAfterIndent);
+  if (match == null) return null;
+  final text = match.group(2) ?? '';
+  return HeadingLineMatch(
+    level: match.group(1)!.length,
+    text: text,
+    rawPrefixLength: lineAfterIndent.length - text.length,
+  );
+}
+
+/// Generalizes [ChecklistLineMatch]/[HeadingLineMatch] to any of the
+/// marker types this editor recognizes (checklist, heading, bullet,
+/// numbered) - used by [toggleLineMarker], which only needs to know "is
+/// this line already marked up somehow, and if so, how much of it is
+/// marker versus text," not which specific kind.
 class LineMarkerMatch {
   final String text;
   final int rawPrefixLength;
@@ -82,12 +115,15 @@ class LineMarkerMatch {
 }
 
 /// Classifies [lineAfterIndent] (indent already stripped, same convention
-/// as [matchChecklistLine]) as whichever list-marker type is present, if
-/// any.
+/// as [matchChecklistLine]) as whichever marker type is present, if any.
 LineMarkerMatch? matchAnyLineMarker(String lineAfterIndent) {
   final checklist = matchChecklistLine(lineAfterIndent);
   if (checklist != null) {
     return LineMarkerMatch(checklist.text, checklist.rawPrefixLength);
+  }
+  final heading = matchHeadingLine(lineAfterIndent);
+  if (heading != null) {
+    return LineMarkerMatch(heading.text, heading.rawPrefixLength);
   }
   final bullet = _bulletLinePattern.firstMatch(lineAfterIndent);
   if (bullet != null) {
@@ -209,6 +245,66 @@ TextEditingValue toggleLineMarker({
     lineEnd,
     '$leadingSpaces$newLineAfterIndent',
   );
+  return TextEditingValue(
+    text: newText,
+    selection: TextSelection.collapsed(offset: newCursor),
+  );
+}
+
+/// Toggles the line containing [cursorOffset] between plain text and a
+/// level-1 heading ("# text") - the core logic behind the toolbar's
+/// Heading tool (see NoteBodyEditorState.toggleHeadingLine). Unlike
+/// [toggleLineMarker], this always discards the line's existing indent
+/// (if any) along with whatever marker it had - a heading is never
+/// indented (see HeadingBodyBlock's own doc comment), so there's nothing
+/// for a "preserve the indent" step to mean here, unlike toggling
+/// between checklist/bullet/numbered.
+///
+/// A single toggle button only really makes sense as on/off, not a level
+/// picker, so a heading of *any* existing level (1-6) counts as "on" and
+/// is removed entirely back to plain text, rather than being bumped to
+/// level 1 first (which would need a second press to actually turn off)
+/// - a checklist/bullet/numbered marker, by contrast, is replaced with a
+/// level-1 heading, same "switch rather than stack" behavior as
+/// [toggleLineMarker].
+TextEditingValue toggleHeadingMarker({
+  required String text,
+  required int cursorOffset,
+}) {
+  final lineStart = cursorOffset <= 0
+      ? 0
+      : text.lastIndexOf('\n', cursorOffset - 1) + 1;
+  final nextNewline = text.indexOf('\n', lineStart);
+  final lineEnd = nextNewline == -1 ? text.length : nextNewline;
+  final line = text.substring(lineStart, lineEnd);
+  final leadingSpaces = _leadingSpacesPattern.firstMatch(line)!.group(1) ?? '';
+  final lineAfterIndent = line.substring(leadingSpaces.length);
+
+  final existingHeading = leadingSpaces.isEmpty
+      ? matchHeadingLine(lineAfterIndent)
+      : null;
+  final existingOther = existingHeading == null
+      ? matchAnyLineMarker(lineAfterIndent)
+      : null;
+  final existingText =
+      existingHeading?.text ?? existingOther?.text ?? lineAfterIndent;
+  final existingMarkerLength =
+      leadingSpaces.length +
+      (existingHeading?.rawPrefixLength ??
+          existingOther?.rawPrefixLength ??
+          0);
+
+  final removingHeading = existingHeading != null;
+  final newLineAfterIndent = removingHeading
+      ? existingText
+      : '# $existingText';
+  final newMarkerLength = removingHeading ? 0 : 2; // "# "
+
+  final cursorInText = (cursorOffset - lineStart - existingMarkerLength)
+      .clamp(0, existingText.length);
+  final newCursor = lineStart + newMarkerLength + cursorInText;
+
+  final newText = text.replaceRange(lineStart, lineEnd, newLineAfterIndent);
   return TextEditingValue(
     text: newText,
     selection: TextSelection.collapsed(offset: newCursor),
@@ -577,6 +673,18 @@ class TextBodyBlock extends BodyBlock {
   TextBodyBlock(this.text);
 }
 
+/// A Markdown ATX heading ("# text" through "###### text" - see
+/// matchHeadingLine/_headingLinePattern). Deliberately has no indent of
+/// its own, unlike the list-marker blocks below - a heading only counts
+/// as one at all when its line has no leading indent to begin with (see
+/// parseBodyWithOffsets), so there's nothing for an indent field to mean
+/// here.
+class HeadingBodyBlock extends BodyBlock {
+  final int level;
+  final String text;
+  HeadingBodyBlock({required this.level, required this.text});
+}
+
 class ChecklistBodyBlock extends BodyBlock {
   final bool checked;
   final String text;
@@ -634,7 +742,9 @@ class ParsedBlock {
   });
 }
 
-/// Parses a stored [Note.body] string into blocks. A line matching
+/// Parses a stored [Note.body] string into blocks. An unindented line
+/// matching "#" through "######" becomes its own [HeadingBodyBlock] (see
+/// its own doc comment for why indent rules it out); a line matching
 /// `- [ ] text` / `- [x] text` (optionally indented - see
 /// matchChecklistLine/_leadingSpacesPattern) becomes its own
 /// [ChecklistBodyBlock]; a plain `- text` / `* text` becomes a
@@ -670,8 +780,36 @@ List<ParsedBlock> parseBodyWithOffsets(String body) {
     final leadingSpaces =
         _leadingSpacesPattern.firstMatch(line)!.group(1) ?? '';
     final lineAfterIndent = line.substring(leadingSpaces.length);
-    final checklistMatch = matchChecklistLine(lineAfterIndent);
     final lineEnd = offset + line.length;
+
+    // Checked before anything else, and only at zero indent - a heading
+    // is never a list item (so can't be confused with one; "#" doesn't
+    // match any of those patterns anyway) and, unlike them, never
+    // indented in the first place (see HeadingBodyBlock's own doc
+    // comment), so an indented "#" line falls through to plain text
+    // instead rather than being treated as a heading with indent
+    // silently dropped.
+    if (leadingSpaces.isEmpty) {
+      final headingMatch = matchHeadingLine(lineAfterIndent);
+      if (headingMatch != null) {
+        flushText();
+        result.add(
+          ParsedBlock(
+            block: HeadingBodyBlock(
+              level: headingMatch.level,
+              text: headingMatch.text,
+            ),
+            start: offset,
+            end: lineEnd,
+            textStart: offset + headingMatch.rawPrefixLength,
+          ),
+        );
+        offset = lineEnd + 1;
+        continue;
+      }
+    }
+
+    final checklistMatch = matchChecklistLine(lineAfterIndent);
     // Integer division rather than requiring an exact multiple of 2 -
     // defensive against hand-edited/irregularly-indented markdown (e.g. a
     // stray odd space) rather than crashing or misparsing entirely. Shared
@@ -759,6 +897,7 @@ String serializeBody(List<BodyBlock> blocks) {
   return blocks
       .map((b) {
         return switch (b) {
+          HeadingBodyBlock() => '${'#' * b.level} ${b.text}',
           ChecklistBodyBlock() =>
             '${'  ' * b.indent}- [${b.checked ? 'x' : ' '}] ${b.text}',
           BulletBodyBlock() => '${'  ' * b.indent}- ${b.text}',
@@ -1127,6 +1266,31 @@ class NoteBodyEditorState extends State<NoteBodyEditor> {
   /// Same as [toggleChecklistLine], but for a plain bullet ("- ") -
   /// exposed for the toolbar's list button.
   void toggleBulletLine() => _toggleCurrentLine('- ');
+
+  /// Toggles whether the line the cursor is currently on is a level-1
+  /// heading (see [toggleHeadingMarker]) - same not-currently-editing
+  /// fallback as [toggleChecklistLine]/[toggleBulletLine]. A separate
+  /// method (not another [_toggleCurrentLine] call) since heading
+  /// toggling has its own "always drop any indent" rule that the
+  /// shared helper's [toggleLineMarker] call doesn't - see
+  /// [toggleHeadingMarker]'s own doc comment. Exposed for the toolbar's
+  /// Heading button.
+  void toggleHeadingLine() {
+    if (_mode != _Mode.edit) {
+      _appendItem('# ');
+      return;
+    }
+    final selection = _editController.selection;
+    if (!selection.isValid) return;
+
+    final newValue = toggleHeadingMarker(
+      text: _editController.text,
+      cursorOffset: selection.baseOffset,
+    );
+    _rawBody = newValue.text;
+    setState(() => _editController.value = newValue);
+    widget.onChanged(_rawBody);
+  }
 
   void _toggleCurrentLine(String marker) {
     if (_mode != _Mode.edit) {

@@ -5,6 +5,7 @@ import 'note_body_editor.dart'
     show
         BulletBodyBlock,
         ChecklistBodyBlock,
+        HeadingBodyBlock,
         NumberedBodyBlock,
         TextBodyBlock,
         checklistIndentStepPx,
@@ -158,6 +159,30 @@ class _NoteBodyPreview extends StatelessWidget {
       if (linesUsed >= _maxPreviewLines) break;
 
       switch (block) {
+        case HeadingBodyBlock():
+          final remaining = _maxPreviewLines - linesUsed;
+          final baseStyle = TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: textColor.withAlpha(220),
+          );
+          children.add(
+            Text.rich(
+              TextSpan(
+                children: linksTappable
+                    ? buildLinkSpans(
+                        text: block.text,
+                        baseStyle: baseStyle,
+                        linkColor: linkColor,
+                        onTapLink: (url) => openLink(context, url),
+                      )
+                    : [TextSpan(text: block.text, style: baseStyle)],
+              ),
+              maxLines: remaining,
+              overflow: TextOverflow.ellipsis,
+            ),
+          );
+          linesUsed += block.text.split('\n').length.clamp(0, remaining);
         case ChecklistBodyBlock():
           children.add(
             _ChecklistPreviewRow(

@@ -930,6 +930,42 @@ void _mainWidgetTests() {
     },
   );
 
+  testWidgets(
+    'the Heading toolbar button toggles the current line into a level-1 '
+    'heading and back',
+    (tester) async {
+      final note = _existingNote(body: 'Buy milk');
+      final notifier = _RecordingNotesNotifier([note]);
+      final container = ProviderContainer(
+        overrides: [notesProvider.overrideWith(() => notifier)],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(home: NoteEditorScreen(existing: note)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final headingButton = find.widgetWithIcon(IconButton, Icons.title);
+
+      final bodyState = tester.state<NoteBodyEditorState>(
+        find.byType(NoteBodyEditor),
+      );
+      bodyState.focusBody();
+      await tester.pumpAndSettle();
+
+      await tester.tap(headingButton);
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.editingState?['text'], '# Buy milk');
+
+      await tester.tap(headingButton);
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.editingState?['text'], 'Buy milk');
+    },
+  );
+
   group('bottom toolbar (see NoteToolbarTool)', () {
     testWidgets(
       'shows Cut line and Paste alongside the original tools by default',

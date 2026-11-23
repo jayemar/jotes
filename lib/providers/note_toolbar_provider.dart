@@ -13,6 +13,7 @@ const _hiddenPrefsKey = 'note_toolbar_hidden';
 enum NoteToolbarTool {
   checklist(Icons.check_box_outlined, 'Toggle checklist item'),
   bullet(Icons.format_list_bulleted_outlined, 'Toggle list item'),
+  heading(Icons.title, 'Toggle heading'),
   bold(Icons.format_bold, 'Bold'),
   italic(Icons.format_italic, 'Italic'),
   strikethrough(Icons.format_strikethrough, 'Strikethrough'),

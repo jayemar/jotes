@@ -8,6 +8,7 @@ import 'note_body_editor.dart'
         BodyBlock,
         BulletBodyBlock,
         ChecklistBodyBlock,
+        HeadingBodyBlock,
         NumberedBodyBlock,
         ParsedBlock,
         TextBodyBlock,
@@ -178,6 +179,12 @@ class NoteBodyView extends StatelessWidget {
           }
           final viewBlock = viewBlocks[segment.start];
           return switch (viewBlock.block) {
+            HeadingBodyBlock(:final level, :final text) => _buildHeadingBlock(
+              context,
+              viewBlock,
+              level: level,
+              text: text,
+            ),
             BulletBodyBlock(:final text, :final indent) =>
               _buildListMarkerBlock(
                 context,
@@ -197,6 +204,53 @@ class NoteBodyView extends StatelessWidget {
             _ => _buildTextBlock(context, viewBlock),
           };
         },
+      ),
+    );
+  }
+
+  /// Font size for a level-[level] (1-6) heading, scaling down from a
+  /// prominent H1 to just barely bigger-and-bolder than the plain body
+  /// text size (15, see _buildTextBlock) at H6 - same idea as HTML's own
+  /// h1-h6 size progression, just compressed to fit this app's compact
+  /// note-card context rather than a full document layout.
+  static const _headingFontSizes = {1: 24.0, 2: 21.0, 3: 19.0, 4: 17.0, 5: 16.0, 6: 15.0};
+
+  Widget _buildHeadingBlock(
+    BuildContext context,
+    ViewBlock viewBlock, {
+    required int level,
+    required String text,
+  }) {
+    final parsed = viewBlock.parsed;
+    final textKey = GlobalKey();
+    final style = TextStyle(
+      fontSize: _headingFontSizes[level],
+      fontWeight: FontWeight.bold,
+      color: textColor,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 2),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (details) => _tapToOffset(
+          textKey: textKey,
+          globalPosition: details.globalPosition,
+          textStart: parsed.textStart,
+          onOffset: onEnterEditAt,
+        ),
+        child: text.isEmpty
+            ? SizedBox(height: style.fontSize, width: double.infinity)
+            : Text.rich(
+                key: textKey,
+                TextSpan(
+                  children: buildLinkSpans(
+                    text: text,
+                    baseStyle: style,
+                    linkColor: linkColor,
+                    onTapLink: (url) => openLink(context, url),
+                  ),
+                ),
+              ),
       ),
     );
   }

@@ -235,6 +235,68 @@ void main() {
     });
   });
 
+  group('parseBody / serializeBody - headings', () {
+    test('"#" through "######" each parse as their own HeadingBodyBlock '
+        'with the matching level', () {
+      const body =
+          '# H1\n## H2\n### H3\n#### H4\n##### H5\n###### H6';
+      final blocks = parseBody(body).cast<HeadingBodyBlock>();
+
+      expect(blocks.map((b) => b.level), [1, 2, 3, 4, 5, 6]);
+      expect(blocks.map((b) => b.text), [
+        'H1',
+        'H2',
+        'H3',
+        'H4',
+        'H5',
+        'H6',
+      ]);
+      expect(serializeBody(blocks), body);
+    });
+
+    test('mixes plain text and headings in the same note', () {
+      const body = '# Title\nSome text.\n## Subtitle\nMore text.';
+      final blocks = parseBody(body);
+
+      expect(blocks, hasLength(4));
+      expect(blocks[0], isA<HeadingBodyBlock>());
+      expect(blocks[1], isA<TextBodyBlock>());
+      expect(blocks[2], isA<HeadingBodyBlock>());
+      expect(blocks[3], isA<TextBodyBlock>());
+      expect(serializeBody(blocks), body);
+    });
+
+    test('a bare "#" with no trailing space or text is still recognized '
+        'as a valid empty heading, same as a bare list marker', () {
+      final blocks = parseBody('##').cast<HeadingBodyBlock>();
+      expect(blocks.single.level, 2);
+      expect(blocks.single.text, '');
+    });
+
+    test('"##text" with no space after the hashes is not a heading at '
+        'all - treated as plain text, matching CommonMark', () {
+      final blocks = parseBody('##text');
+      expect(blocks, hasLength(1));
+      expect(blocks.single, isA<TextBodyBlock>());
+    });
+
+    test('7 or more leading "#"s is not a heading - treated as plain '
+        'text, matching CommonMark', () {
+      final blocks = parseBody('####### not a heading');
+      expect(blocks, hasLength(1));
+      expect(blocks.single, isA<TextBodyBlock>());
+    });
+
+    test('an indented "#" line is not treated as a heading - unlike the '
+        'list markers, a heading has no indent concept of its own, so '
+        'this falls through to plain text instead of silently dropping '
+        'the indent', () {
+      final blocks = parseBody('  # not a heading');
+      expect(blocks, hasLength(1));
+      expect(blocks.single, isA<TextBodyBlock>());
+    });
+  });
+
   group('applyEnterOnChecklistLine', () {
     test('continues the list when Enter is pressed at the end of a '
         'checklist item with text', () {
@@ -759,6 +821,82 @@ void main() {
         text: text,
         cursorOffset: text.indexOf('Buy') + 3,
         marker: '- [ ] ',
+      );
+      expect(result.selection.baseOffset, result.text.indexOf('Buy') + 3);
+    });
+  });
+
+  group('toggleHeadingMarker', () {
+    test('adds "# " to a plain-text line, placing the cursor right after '
+        'it, unchanged relative to the line\'s own text', () {
+      const text = 'Buy milk';
+      final result = toggleHeadingMarker(text: text, cursorOffset: 0);
+      expect(result.text, '# Buy milk');
+      expect(result.selection.baseOffset, '# '.length);
+    });
+
+    test('removes the heading when the line is already one, back to '
+        'plain text - regardless of its level', () {
+      const text = '### Buy milk';
+      final result = toggleHeadingMarker(
+        text: text,
+        cursorOffset: text.length,
+      );
+      expect(result.text, 'Buy milk');
+      expect(result.selection.baseOffset, 'Buy milk'.length);
+    });
+
+    test('a different-level heading (not just level 1) also counts as '
+        '"on" and is removed, rather than being bumped to level 1 first - '
+        'a single toggle button only really makes sense as on/off, not a '
+        'level picker', () {
+      const text = '###### Buy milk';
+      final result = toggleHeadingMarker(
+        text: text,
+        cursorOffset: 0,
+      );
+      expect(result.text, 'Buy milk');
+    });
+
+    test('switches a checklist/bullet/numbered line to a heading, '
+        'dropping that marker entirely - not stacking both', () {
+      const text = '- [ ] Buy milk';
+      final result = toggleHeadingMarker(
+        text: text,
+        cursorOffset: text.length,
+      );
+      expect(result.text, '# Buy milk');
+    });
+
+    test('discards any existing indent when applying - unlike '
+        'toggleLineMarker, a heading has no indent concept of its own '
+        '(see HeadingBodyBlock)', () {
+      const text = '  - Sub-item';
+      final result = toggleHeadingMarker(
+        text: text,
+        cursorOffset: text.length,
+      );
+      expect(result.text, '# Sub-item');
+    });
+
+    test('only the line the cursor is on is affected, not the whole body', () {
+      const text = 'First line\nSecond line\nThird line';
+      final cursor = text.indexOf('Second');
+      final result = toggleHeadingMarker(text: text, cursorOffset: cursor);
+      expect(result.text, 'First line\n# Second line\nThird line');
+    });
+
+    test('keeps the cursor anchored to the same character of the line\'s '
+        'own text, not a now-stale raw offset, when the marker length '
+        'changes', () {
+      // Cursor sits right after "Buy" in "## Buy milk" (offset 6) -
+      // after switching to level 1, it should still sit right after
+      // "Buy" in "# Buy milk" (offset 5), not still at raw offset 6
+      // (which would now land one character into " milk").
+      const text = '## Buy milk';
+      final result = toggleHeadingMarker(
+        text: text,
+        cursorOffset: text.indexOf('Buy') + 3,
       );
       expect(result.selection.baseOffset, result.text.indexOf('Buy') + 3);
     });
@@ -1560,6 +1698,67 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(latest, 'Some notes.\n- ');
+      expect(key.currentState!.isEditingBody, isTrue);
+    });
+
+    testWidgets('toggleHeadingLine makes the currently-edited line a '
+        'level-1 heading, tapped again removes it', (tester) async {
+      final key = GlobalKey<NoteBodyEditorState>();
+      String latest = '';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NoteBodyEditor(
+              key: key,
+              initialBody: 'Buy milk',
+              textColor: Colors.black,
+              hintColor: Colors.black38,
+              linkColor: Colors.blue,
+              onChanged: (body) => latest = body,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      key.currentState!.focusBody();
+      await tester.pumpAndSettle();
+
+      key.currentState!.toggleHeadingLine();
+      await tester.pumpAndSettle();
+      expect(latest, '# Buy milk');
+
+      key.currentState!.toggleHeadingLine();
+      await tester.pumpAndSettle();
+      expect(latest, 'Buy milk');
+    });
+
+    testWidgets('toggleHeadingLine while not currently editing falls back '
+        'to appending a new empty heading at the end - there is no '
+        '"current line" to toggle without an active cursor', (tester) async {
+      final key = GlobalKey<NoteBodyEditorState>();
+      String latest = '';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NoteBodyEditor(
+              key: key,
+              initialBody: 'Some notes.',
+              textColor: Colors.black,
+              hintColor: Colors.black38,
+              linkColor: Colors.blue,
+              onChanged: (body) => latest = body,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(key.currentState!.isEditingBody, isFalse);
+      key.currentState!.toggleHeadingLine();
+      await tester.pumpAndSettle();
+
+      expect(latest, 'Some notes.\n# ');
       expect(key.currentState!.isEditingBody, isTrue);
     });
 
@@ -3529,5 +3728,90 @@ void main() {
         expect(spans.any((s) => s.text!.contains('**')), isFalse);
       },
     );
+  });
+
+  group('headings in view mode', () {
+    testWidgets(
+      'renders with a bold, larger style scaled by level - not as '
+      'literal "#" markdown syntax',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: NoteBodyEditor(
+                initialBody: '# Big title\n### Smaller subtitle',
+                textColor: Colors.black,
+                hintColor: Colors.black38,
+                linkColor: Colors.blue,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Big title'), findsOneWidget);
+        expect(find.text('Smaller subtitle'), findsOneWidget);
+        expect(find.textContaining('#'), findsNothing);
+
+        TextStyle styleOf(String text) {
+          TextStyle? found;
+          for (final richText in tester.widgetList<RichText>(
+            find.byType(RichText),
+          )) {
+            if (found != null) break;
+            void collect(InlineSpan span) {
+              if (found != null || span is! TextSpan) return;
+              if (span.text == text) {
+                found = span.style;
+                return;
+              }
+              for (final child in span.children ?? const <InlineSpan>[]) {
+                collect(child);
+              }
+            }
+
+            collect(richText.text);
+          }
+          return found!;
+        }
+
+        final h1Style = styleOf('Big title');
+        final h3Style = styleOf('Smaller subtitle');
+        expect(h1Style.fontWeight, FontWeight.bold);
+        expect(h3Style.fontWeight, FontWeight.bold);
+        expect(h1Style.fontSize, greaterThan(h3Style.fontSize!));
+      },
+    );
+
+    testWidgets('tapping a heading enters edit mode with the cursor at '
+        'the tapped position, past the "# " marker', (tester) async {
+      final key = GlobalKey<NoteBodyEditorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NoteBodyEditor(
+              key: key,
+              initialBody: '## Shopping list',
+              textColor: Colors.black,
+              hintColor: Colors.black38,
+              linkColor: Colors.blue,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(key.currentState!.isEditingBody, isFalse);
+
+      await tester.tap(find.text('Shopping list'));
+      await tester.pumpAndSettle();
+
+      expect(key.currentState!.isEditingBody, isTrue);
+      expect(
+        tester.testTextInput.editingState?['selectionBase'],
+        greaterThanOrEqualTo('## '.length),
+      );
+    });
   });
 }

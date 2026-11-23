@@ -115,6 +115,7 @@ void main() {
         // Not part of the persisted order above - appended automatically
         // (see _resolveOrder) as tools that postdate it, in their own
         // enum declaration order.
+        NoteToolbarTool.heading,
         NoteToolbarTool.bold,
         NoteToolbarTool.italic,
         NoteToolbarTool.strikethrough,

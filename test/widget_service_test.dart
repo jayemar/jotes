@@ -248,6 +248,18 @@ void main() {
       ]);
     });
 
+    test('folds a heading into a plain "text" block, dropping the "#" '
+        'markers - there is no bold/size styling to carry through here '
+        'anyway (see _styledText)', () {
+      final note = _note(id: 'note-1', body: '## Shopping list');
+
+      final json = WidgetService.buildSingleNoteJson(note);
+
+      expect(json['blocks'], [
+        {'type': 'text', 'text': 'Shopping list', 'style': 'plain'},
+      ]);
+    });
+
     test('folds a plain bullet item back into a "text" block using the '
         'same "•" glyph the in-app preview shows, not the raw "- " '
         'markdown syntax - a numbered item keeps its own literal number, '

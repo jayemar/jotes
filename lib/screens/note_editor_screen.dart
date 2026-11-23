@@ -1013,6 +1013,8 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
         () => _bodyEditorKey.currentState?.toggleChecklistLine(),
       NoteToolbarTool.bullet =>
         () => _bodyEditorKey.currentState?.toggleBulletLine(),
+      NoteToolbarTool.heading =>
+        () => _bodyEditorKey.currentState?.toggleHeadingLine(),
       NoteToolbarTool.bold =>
         isEditing ? () => _bodyEditorKey.currentState?.toggleBold() : null,
       NoteToolbarTool.italic =>

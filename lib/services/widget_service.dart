@@ -8,6 +8,7 @@ import '../widgets/note_body_editor.dart'
         BodyBlock,
         BulletBodyBlock,
         ChecklistBodyBlock,
+        HeadingBodyBlock,
         NumberedBodyBlock,
         TextBodyBlock,
         parseBody;
@@ -148,6 +149,12 @@ class WidgetService {
   }
 
   static Map<String, dynamic> _blockJson(BodyBlock block) => switch (block) {
+    // Same reasoning as BulletBodyBlock/NumberedBodyBlock just below - not
+    // worth a fourth native block type for the widget, and the "#"
+    // markers themselves aren't worth keeping either, since there's no
+    // bold/size styling to carry through here anyway (see _styledText's
+    // own doc comment on why this is always reduced to one plain style).
+    HeadingBodyBlock() => {'type': 'text', ..._styledText(block.text)},
     ChecklistBodyBlock() => {
       'type': 'checklist',
       'checked': block.checked,
