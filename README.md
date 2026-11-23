@@ -59,8 +59,8 @@ functionality.
 To build and install a release APK:
 
 ```sh
-./build-apk.sh       # bumps the build number, builds build/app/outputs/flutter-apk/app-release.apk
-./copy-to-sync.sh     # copies the built APK to a synced directory for install on a device
+build-apk            # runs the tests, bumps the build number, builds build/app/outputs/flutter-apk/app-release.apk
+copy-apk-to-sync     # copies the built APK to a synced directory for install on a device
 ```
 
 A release build needs `android/key.properties` (gitignored, not in this

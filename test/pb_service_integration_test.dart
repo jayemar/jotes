@@ -7,16 +7,22 @@ import 'package:jotes/services/pb_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-/// Exercises PbService against a real, running PocketBase instance (see
-/// backend/Dockerfile) rather than mocks - sync is the one part of this
-/// app where a mocked test could easily pass while the real server
-/// integration is subtly broken (wrong collection name, wrong field
-/// mapping, wrong id format, auth rule mismatch, etc.), so this is worth
-/// the cost of a live dependency.
+/// Exercises PbService against a real, running PocketBase instance
+/// rather than mocks - sync is the one part of this app where a mocked
+/// test could easily pass while the real server integration is subtly
+/// broken (wrong collection name, wrong field mapping, wrong id format,
+/// auth rule mismatch, etc.), so this is worth the cost of a live
+/// dependency.
 ///
-/// Requires a PocketBase instance from backend/Dockerfile running on
-/// localhost:18091 with the pb_migrations already applied. Skipped
-/// automatically if that server isn't reachable.
+/// Requires a disposable PocketBase instance on localhost:18091 with
+/// migrations already applied - run `scripts/test-pocketbase.sh` to
+/// build and start one from the same source as the real shared homelab
+/// server (~/projects/homelab/pocketbase), but as its own throwaway-data
+/// container. Deliberately NOT the real shared server these tests'
+/// registered accounts/notes would otherwise permanently pollute (see
+/// jotes commit e9ecd4b, which removed this repo's own now-duplicate
+/// backend/ in favor of that shared server). These tests fail outright,
+/// rather than skipping, if nothing is listening on 18091.
 const _testServerUrl = 'http://localhost:18091';
 const _uuid = Uuid();
 

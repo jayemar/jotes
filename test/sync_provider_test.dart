@@ -13,9 +13,10 @@ import 'package:uuid/uuid.dart';
 
 /// Exercises SyncNotifier's merge-on-connect logic against the same live
 /// PocketBase instance used by pb_service_integration_test.dart (see
-/// backend/Dockerfile), combined with a real local in-memory-backed
-/// DbService - the merge algorithm's correctness depends on the
-/// interaction between both real stores, not just one in isolation.
+/// that file's own doc comment for how to start it), combined with a
+/// real local in-memory-backed DbService - the merge algorithm's
+/// correctness depends on the interaction between both real stores, not
+/// just one in isolation.
 const _testServerUrl = 'http://localhost:18091';
 const _uuid = Uuid();
 

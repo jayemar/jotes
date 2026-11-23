@@ -16,7 +16,7 @@ it**, or when you're specifically asked to diagnose something that is
 genuinely unverifiable any other way (real notification-shade behavior,
 real boot behavior, real foreground-service restrictions - things
 `flutter test` cannot see at all). Default to the normal `flutter
-test`/`flutter analyze`/`build-apk.sh` workflow. If a bug is *plausibly*
+test`/`flutter analyze`/`build-apk` workflow. If a bug is *plausibly*
 diagnosable by reading plugin source, checking the manifest, or reasoning
 about the code, do that first.
 
