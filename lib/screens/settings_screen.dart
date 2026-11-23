@@ -25,6 +25,10 @@ class SettingsScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         key: const Key('settings_list'),
+        // Same reasoning as RemindersScreen/ReminderHistoryScreen's own
+        // bottomInset - the Scaffold's plain body isn't wrapped in a
+        // SafeArea.
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
           const SectionLabel('Appearance'),
           const FieldLabel('Theme'),

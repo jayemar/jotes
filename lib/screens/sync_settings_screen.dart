@@ -171,10 +171,16 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
 
   Widget _buildForm(SyncState state) {
     return ListView(
+      // Same reasoning as RemindersScreen/ReminderHistoryScreen's own
+      // bottomInset - the Scaffold's plain body isn't wrapped in a
+      // SafeArea, and this form's own fixed EdgeInsets.all(16) (applied
+      // one level up, in build()) doesn't grow with the on-screen
+      // gesture/nav bar.
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       children: [
         const Text(
           'Sync your notes across devices with a self-hosted PocketBase '
-          'server (see backend/ in the project for the Dockerfile).',
+          'server.',
         ),
         const SizedBox(height: 16),
         if (state.status == SyncStatus.error)

@@ -135,7 +135,17 @@ class _CustomRecurrenceScreenState extends State<CustomRecurrenceScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        // The extra bottom inset is the same RemindersScreen/
+        // ReminderHistoryScreen reasoning - the Scaffold's plain body
+        // isn't wrapped in a SafeArea, so the last row would otherwise
+        // sit flush against an on-screen gesture/nav bar on an
+        // edge-to-edge display.
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          16 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Row(
             children: [

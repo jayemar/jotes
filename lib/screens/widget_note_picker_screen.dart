@@ -32,6 +32,12 @@ class WidgetNotePickerScreen extends ConsumerWidget {
               data: (notes) => notes.isEmpty
                   ? const Center(child: Text('No notes yet.'))
                   : ListView.builder(
+                      // Same reasoning as RemindersScreen/ReminderHistoryScreen's
+                      // own bottomInset - the Scaffold's plain body isn't
+                      // wrapped in a SafeArea.
+                      padding: EdgeInsets.only(
+                        bottom: MediaQuery.paddingOf(context).bottom,
+                      ),
                       itemCount: notes.length,
                       itemBuilder: (context, index) {
                         final note = notes[index];

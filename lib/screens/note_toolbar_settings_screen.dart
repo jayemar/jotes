@@ -23,6 +23,11 @@ class NoteToolbarSettingsScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Customize toolbar')),
       body: ReorderableListView.builder(
         key: const Key('note_toolbar_settings_list'),
+        // Same reasoning as RemindersScreen/ReminderHistoryScreen's own
+        // bottomInset - the Scaffold's plain body isn't wrapped in a
+        // SafeArea, so the last row would otherwise sit flush against an
+        // on-screen gesture/nav bar on an edge-to-edge display.
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         itemCount: state.order.length,
         onReorderItem: (oldIndex, newIndex) {
           final newOrder = [...state.order];
