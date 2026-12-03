@@ -170,7 +170,14 @@ class NoteBodyView extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () => onEnterEditAt(body.length),
       child: ListView.builder(
-        padding: EdgeInsets.zero,
+        // Same reasoning as RemindersScreen/ReminderHistoryScreen's own
+        // bottomInset (see those screens' own comments) - nothing wraps
+        // this in a SafeArea, so the last block would otherwise sit
+        // flush against an on-screen gesture/nav bar on an edge-to-edge
+        // display. Missed in that earlier pass since this lives in
+        // lib/widgets/, not lib/screens/, which is what that pass
+        // actually searched.
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         itemCount: segments.length,
         itemBuilder: (context, segIndex) {
           final segment = segments[segIndex];

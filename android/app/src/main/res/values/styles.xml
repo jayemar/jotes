@@ -14,5 +14,26 @@
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
+        <!-- Android 15+ (API 35, this app's own targetSdk) enforces
+             edge-to-edge for apps targeting it - the system no longer
+             reserves space for the nav/status bars, forcing every screen
+             to pad for MediaQuery.padding itself. That's correct in
+             principle, but on at least one real device (a Galaxy Tab S9
+             with its 3-button nav bar) the reported inset doesn't
+             reliably reach Dart's MediaQuery, leaving content genuinely
+             covered regardless of how many individual screens pad for
+             it - unlike every other (non-Flutter) app on the same
+             device, which aren't edge-to-edge-enforced at all since none
+             of them target API 35+. This attribute is Android's own
+             documented opt-out for exactly this situation (an app not
+             ready/able to handle edge-to-edge insets correctly
+             everywhere) - restores the old "OS reserves nav/status bar
+             space automatically" behavior rather than chasing
+             per-screen Dart padding fixes for a value that isn't even
+             arriving correctly on this hardware. Safely ignored on
+             pre-35 devices (unrecognized theme attributes are no-ops,
+             not a crash), so this isn't gated to a version-specific
+             resource folder. -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
 </resources>
