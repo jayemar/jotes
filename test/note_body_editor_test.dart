@@ -3460,6 +3460,59 @@ void main() {
       });
 
       testWidgets(
+        'losing focus because the whole window/tab lost OS focus (not a '
+        'tap elsewhere in the app) leaves edit mode alone - e.g. on web, '
+        'switching to a different browser tab/workspace reports the same '
+        '"this FocusNode lost focus" signal as a genuine tap elsewhere, '
+        'but only the latter should actually exit edit mode',
+        (tester) async {
+          final key = GlobalKey<NoteBodyEditorState>();
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: NoteBodyEditor(
+                  key: key,
+                  initialBody: 'plain text',
+                  textColor: Colors.black,
+                  hintColor: Colors.black38,
+                  linkColor: Colors.blue,
+                  onChanged: (_) {},
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text('plain text'));
+          await tester.pumpAndSettle();
+          expect(key.currentState!.isEditingBody, isTrue);
+
+          // A real window/tab blur doesn't transfer focus to some other
+          // widget - it just clears focus entirely, the same effect as
+          // this, without any other widget being involved at all (unlike
+          // the test above, where a real tap on another TextField is
+          // what's actually meant to exit edit mode).
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pumpAndSettle();
+
+          expect(key.currentState!.isEditingBody, isTrue);
+
+          // Coming back into focus (the window regains OS focus) doesn't
+          // retroactively exit edit mode either - it was never actually
+          // lost in any sense that should have mattered.
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pumpAndSettle();
+
+          expect(key.currentState!.isEditingBody, isTrue);
+        },
+      );
+
+      testWidgets(
         'tapping blank space below the text while already in edit mode '
         'still moves the cursor there, not just when entering edit mode '
         'from view - regression test for the edit-mode TextField not '

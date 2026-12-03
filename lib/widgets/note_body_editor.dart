@@ -1034,10 +1034,28 @@ class NoteBodyEditorState extends State<NoteBodyEditor> {
   }
 
   void _onEditFocusChanged() {
-    if (_mode == _Mode.edit && !_editFocusNode.hasFocus) {
-      setState(() => _mode = _Mode.view);
-      widget.onModeChanged?.call();
+    if (_mode != _Mode.edit || _editFocusNode.hasFocus) return;
+    // The *window* (not just this field) losing OS-level focus - e.g. on
+    // web, switching to a different browser tab/workspace, or alt-tabbing
+    // away entirely - reports the exact same "this FocusNode lost focus"
+    // signal as genuinely tapping elsewhere in the note, which is what
+    // this is actually meant to detect ("the user tapped away, so commit
+    // and show the normal read view"). WidgetsBinding.instance.lifecycleState
+    // reflects whether the app/window itself still has OS focus right now,
+    // independent of which widget happens to hold Flutter's own internal
+    // focus - only `resumed` means this was a real in-app focus change;
+    // anything else (inactive/hidden/paused) means the window itself is
+    // what lost focus, so edit mode (and the cursor position within it)
+    // should be left exactly as it is for when the user comes back, not
+    // silently dropped back to the read view in the meantime. Treated as
+    // resumed if null (no lifecycle event has ever landed yet), matching
+    // this method's own behavior before this check existed.
+    final lifecycleState = WidgetsBinding.instance.lifecycleState;
+    if (lifecycleState != null && lifecycleState != AppLifecycleState.resumed) {
+      return;
     }
+    setState(() => _mode = _Mode.view);
+    widget.onModeChanged?.call();
   }
 
   /// Pressing Escape while editing the body exits edit mode, same as
@@ -1603,7 +1621,14 @@ class NoteBodyEditorState extends State<NoteBodyEditor> {
           hintStyle: TextStyle(color: widget.hintColor),
           border: InputBorder.none,
           isDense: true,
-          contentPadding: EdgeInsets.zero,
+          // The bottom inset is the same reasoning as view mode's own
+          // ListView padding (see note_body_view.dart) - nothing wraps
+          // this field in a SafeArea, so the last line of a long note
+          // could otherwise sit flush against an on-screen gesture/nav
+          // bar on an edge-to-edge display.
+          contentPadding: EdgeInsets.only(
+            bottom: MediaQuery.paddingOf(context).bottom,
+          ),
         ),
         maxLines: null,
         // Without this, the field only occupies its own content's height
