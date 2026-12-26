@@ -1985,4 +1985,99 @@ void _mainWidgetTests() {
       },
     );
   });
+
+  group('created/edited timestamps', () {
+    // Well in the past, so a fresh DateTime.now() stamp is unmistakable.
+    final created = DateTime(2025, 3, 7, 12, 0);
+    final edited = DateTime(2025, 4, 2, 8, 30);
+
+    Note timestampedNote() => Note(
+      id: 'existing-1',
+      title: 'Title',
+      body: 'One line',
+      created: created,
+      updated: edited,
+      editedAt: edited,
+    );
+
+    Future<_RecordingNotesNotifier> pumpEditor(
+      WidgetTester tester, {
+      Note? existing,
+    }) async {
+      final notifier = _RecordingNotesNotifier();
+      final container = ProviderContainer(
+        overrides: [notesProvider.overrideWith(() => notifier)],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(home: NoteEditorScreen(existing: existing)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return notifier;
+    }
+
+    testWidgets('changing only the color saves a fresh updated but keeps '
+        'editedAt and created - recoloring isn\'t an edit', (tester) async {
+      final notifier = await pumpEditor(tester, existing: timestampedNote());
+
+      await tester.tap(find.byKey(const Key('note_more_menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change color'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('color_swatch_2')));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+
+      final saved = notifier.saved.single;
+      expect(saved.colorIndex, 2);
+      expect(saved.updated.isAfter(edited), isTrue);
+      expect(saved.editedAt, edited);
+      expect(saved.created, created);
+    });
+
+    testWidgets('typing in the title stamps a fresh editedAt and keeps '
+        'created', (tester) async {
+      final notifier = await pumpEditor(tester, existing: timestampedNote());
+
+      await tester.enterText(
+        find.byKey(const Key('title_field')),
+        'New title',
+      );
+      await tester.pump(const Duration(seconds: 3));
+
+      final saved = notifier.saved.last;
+      expect(saved.editedAt!.isAfter(edited), isTrue);
+      expect(saved.created, created);
+    });
+
+    testWidgets('the footer shows Created and Edited while the keyboard is '
+        'down', (tester) async {
+      _testView().resetViewInsets();
+      await pumpEditor(tester, existing: timestampedNote());
+
+      expect(
+        find.text('Created Mar 7, 2025 · Edited Apr 2, 2025'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the footer is hidden while the keyboard is up, where the '
+        'toolbar sits', (tester) async {
+      await pumpEditor(tester, existing: timestampedNote());
+
+      expect(find.byKey(const Key('note_timestamps')), findsNothing);
+    });
+
+    testWidgets('a brand-new, never-saved note has no footer', (
+      tester,
+    ) async {
+      _testView().resetViewInsets();
+      await pumpEditor(tester);
+
+      expect(find.byKey(const Key('note_timestamps')), findsNothing);
+    });
+  });
 }

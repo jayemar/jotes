@@ -19,6 +19,7 @@ import '../services/share_intent_service.dart';
 import '../widgets/color_picker_sheet.dart';
 import '../widgets/note_body_editor.dart';
 import '../widgets/note_link_picker.dart';
+import '../widgets/note_timestamps.dart';
 import 'boards_screen.dart';
 import 'note_toolbar_settings_screen.dart';
 import 'reminder_edit_screen.dart';
@@ -94,6 +95,17 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
   // reapply its own just-saved content to itself on every autosave.
   DateTime? _lastKnownUpdated;
 
+  // The saved note's created/editedAt timestamps (null until this note is
+  // first saved), and the title/body they were last saved with - see
+  // _buildNote, which only stamps a fresh editedAt when the title or body
+  // differs from these, so saving a color/pin/reminder change alone
+  // doesn't read as an edit. Kept in sync with incoming remote updates by
+  // _maybeApplyRemoteUpdate. Also what the "Created/Edited" footer shows.
+  DateTime? _created;
+  DateTime? _editedAt;
+  String _savedTitle = '';
+  String _savedBody = '';
+
   Timer? _autosaveTimer;
   static const _autosaveDebounce = Duration(seconds: 2);
 
@@ -113,6 +125,10 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
     _pinned = n?.pinned ?? false;
     _boardId = n?.boardId ?? widget.initialBoardId;
     _lastKnownUpdated = n?.updated;
+    _created = n?.created;
+    _editedAt = n?.lastEdited;
+    _savedTitle = n?.title ?? '';
+    _savedBody = n?.body ?? '';
     // Generated once per editing session so repeated saves (e.g. multiple
     // back-button presses before the first save/pop completes) update the
     // same note instead of each minting a fresh id and creating a duplicate.
@@ -161,18 +177,21 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
 
   Note _buildNote() {
     final now = DateTime.now();
-    final existing = widget.existing;
+    final title = _titleCtrl.text.trim();
+    // trimRight, not trim - a leading blank line is something the user
+    // deliberately typed (e.g. to push the first real line down), so only
+    // trailing whitespace (autosave/newline artifacts) gets stripped.
+    final body = _currentBody.trimRight();
+    final contentChanged = title != _savedTitle || body != _savedBody;
     return Note(
       id: _noteId,
-      title: _titleCtrl.text.trim(),
-      // trimRight, not trim - a leading blank line is something the user
-      // deliberately typed (e.g. to push the first real line down), so only
-      // trailing whitespace (autosave/newline artifacts) gets stripped.
-      body: _currentBody.trimRight(),
+      title: title,
+      body: body,
       colorIndex: _colorIndex,
       reminderAt: _reminderAt,
-      created: existing?.created ?? now,
+      created: _created ?? now,
       updated: now,
+      editedAt: contentChanged || _editedAt == null ? now : _editedAt,
       reminderResolved: _reminderResolved,
       repeatRule: _repeatRule,
       repeatOccurrenceNumber: _repeatOccurrenceNumber,
@@ -189,6 +208,10 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
       setState(() {
         _dirty = false;
         _lastKnownUpdated = note.updated;
+        _created = note.created;
+        _editedAt = note.editedAt;
+        _savedTitle = note.title;
+        _savedBody = note.body;
       });
     }
     return error;
@@ -241,6 +264,10 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
       _repeatOccurrenceNumber = remote.repeatOccurrenceNumber;
       _pinned = remote.pinned;
       _lastKnownUpdated = remote.updated;
+      _created = remote.created;
+      _editedAt = remote.lastEdited;
+      _savedTitle = remote.title;
+      _savedBody = remote.body;
     });
     _bodyEditorKey.currentState?.applyExternalBody(remote.body);
   }
@@ -644,6 +671,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
       colorIndex: source.colorIndex,
       created: now,
       updated: now,
+      editedAt: now,
     );
     await ref.read(notesProvider.notifier).addOrUpdate(duplicate);
     if (!mounted) return;
@@ -955,6 +983,20 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
                 ),
               ),
             ),
+            // Hidden while typing on mobile, same as Keep - the toolbar
+            // takes this spot then. Only once the note has been saved, so
+            // a brand-new blank note doesn't claim to have been created.
+            if (!keyboardVisible && _created != null && _editedAt != null)
+              SafeArea(
+                top: false,
+                // The toolbar below handles the bottom inset when shown.
+                bottom: !showToolbar,
+                child: NoteTimestamps(
+                  created: _created!,
+                  editedAt: _editedAt!,
+                  color: hintColor,
+                ),
+              ),
             if (showToolbar)
               SafeArea(
                 top: false,

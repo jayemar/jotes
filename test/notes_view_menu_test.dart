@@ -265,11 +265,14 @@ void main() {
           );
 
           // "a" moves to the front - simulating exactly what happens when
-          // editing the last-sorted note bumps its `updated` timestamp
-          // ahead of everything else (the screen re-sorts by `updated`
-          // regardless of the raw list order passed in here).
+          // editing the last-sorted note bumps its `editedAt` (and
+          // `updated`) ahead of everything else (the screen re-sorts by
+          // Note.lastEdited regardless of the raw list order passed in
+          // here).
+          final editTime = DateTime.now().add(const Duration(days: 1));
           final edited = notes[0].copyWith(
-            updated: DateTime.now().add(const Duration(days: 1)),
+            updated: editTime,
+            editedAt: editTime,
           );
           notifier.setNotes([edited, notes[1], notes[2]]);
           await tester.pumpAndSettle();

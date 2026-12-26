@@ -105,6 +105,7 @@ class MarkdownImportService {
       reminderAt: reminderAt,
       created: now,
       updated: now,
+      editedAt: now,
     );
   }
 

@@ -33,9 +33,11 @@ enum NoteLayout {
   final String label;
 }
 
-/// [updatedNewest] matches DbService's own default fetch order (see its
-/// Finder) - the default here mirrors that instead of introducing a second,
-/// different "default" sort.
+/// [updatedNewest]/[updatedOldest] compare [Note.lastEdited] (title/body
+/// edits only), not [Note.updated] - pinning or recoloring a note
+/// shouldn't move it. [updatedNewest] otherwise matches DbService's own
+/// default fetch order (see its Finder) - the default here mirrors that
+/// instead of introducing a second, different "default" sort.
 enum NoteSortOrder {
   updatedNewest('Last edited (newest first)'),
   updatedOldest('Last edited (oldest first)'),
@@ -161,8 +163,8 @@ List<Note> applyNotesView(List<Note> notes, NotesViewState state) {
   sorted.sort((a, b) {
     if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
     return switch (state.sortOrder) {
-      NoteSortOrder.updatedNewest => b.updated.compareTo(a.updated),
-      NoteSortOrder.updatedOldest => a.updated.compareTo(b.updated),
+      NoteSortOrder.updatedNewest => b.lastEdited.compareTo(a.lastEdited),
+      NoteSortOrder.updatedOldest => a.lastEdited.compareTo(b.lastEdited),
       NoteSortOrder.createdNewest => b.created.compareTo(a.created),
       NoteSortOrder.createdOldest => a.created.compareTo(b.created),
       NoteSortOrder.titleAZ => a.title.toLowerCase().compareTo(

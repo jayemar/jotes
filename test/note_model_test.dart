@@ -500,4 +500,99 @@ void main() {
       expect(restored.reminderHandledAt, isNull);
     });
   });
+
+  group('Note.created/editedAt', () {
+    // Millisecond precision, since toMap stores milliseconds - and well
+    // apart, so a mix-up between any two of them shows.
+    final created = DateTime(2026, 11, 3, 9, 15);
+    final edited = DateTime(2026, 11, 4, 17, 42);
+    final updated = DateTime(2026, 11, 5, 8, 0);
+
+    Note timestamped({DateTime? editedAt}) => Note(
+      id: 'n1',
+      title: 'Title',
+      created: created,
+      updated: updated,
+      editedAt: editedAt,
+    );
+
+    test('lastEdited is editedAt when set', () {
+      expect(timestamped(editedAt: edited).lastEdited, edited);
+    });
+
+    test('lastEdited falls back to updated for a note from before '
+        'editedAt existed', () {
+      expect(timestamped().lastEdited, updated);
+    });
+
+    test('a non-content copyWith (e.g. pinning) keeps editedAt even though '
+        'it passes a fresh updated', () {
+      final pinned = timestamped(
+        editedAt: edited,
+      ).copyWith(pinned: true, updated: DateTime(2026, 12, 1));
+
+      expect(pinned.lastEdited, edited);
+    });
+
+    test('a non-content copyWith on a note from before editedAt existed '
+        'keeps its old lastEdited rather than adopting the new updated', () {
+      final pinned = timestamped().copyWith(
+        pinned: true,
+        updated: DateTime(2026, 12, 1),
+      );
+
+      expect(pinned.lastEdited, updated);
+    });
+
+    test('round-trips through toMap/fromMap (local storage)', () {
+      final restored = Note.fromMap(timestamped(editedAt: edited).toMap());
+
+      expect(restored.created, created);
+      expect(restored.editedAt, edited);
+    });
+
+    test('fromMap reads a note saved before editedAt existed as null', () {
+      final map = timestamped(editedAt: edited).toMap()..remove('edited_at');
+
+      expect(Note.fromMap(map).editedAt, isNull);
+    });
+
+    test('round-trips through toPocketBase/fromPocketBase (server sync), '
+        'preferring created_at/edited_at over the server\'s own '
+        'created/updated', () {
+      final restored = Note.fromPocketBase({
+        'id': 'n1',
+        ...timestamped(editedAt: edited).toPocketBase(),
+        // The server's AutodateFields: when it received the note, later
+        // than when it was actually written.
+        'created': '2026-12-01 10:00:00.000Z',
+        'updated': '2026-12-02 10:00:00.000Z',
+      });
+
+      expect(restored.created, created);
+      expect(restored.editedAt, edited);
+    });
+
+    test('toPocketBase sends lastEdited as edited_at for a note from before '
+        'editedAt existed', () {
+      final body = timestamped().toPocketBase();
+
+      expect(body['edited_at'], updated.toUtc().toIso8601String());
+    });
+
+    test('fromPocketBase falls back to the server\'s created/updated for a '
+        'record saved before created_at/edited_at existed', () {
+      final restored = Note.fromPocketBase({
+        'id': 'n1',
+        'created': '2026-12-01 10:00:00.000Z',
+        'updated': '2026-12-02 10:00:00.000Z',
+        'created_at': '',
+        'edited_at': '',
+      });
+
+      expect(restored.created, DateTime.utc(2026, 12, 1, 10).toLocal());
+      expect(restored.editedAt, isNull);
+      expect(restored.lastEdited, DateTime.utc(2026, 12, 2, 10).toLocal());
+    });
+  });
 }

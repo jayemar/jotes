@@ -180,6 +180,34 @@ void main() {
       );
     });
 
+    test('created and editedAt round-trip through the server as the '
+        'client set them, not as the server\'s receive time - e.g. for a '
+        'note written offline days before it synced', () async {
+      await PbService.instance.connect(_testServerUrl);
+      await PbService.instance.register(
+        'test-${_uuid.v4()}@example.com',
+        'password123',
+      );
+
+      final created = DateTime(2026, 11, 3, 9, 15);
+      final editedAt = DateTime(2026, 11, 4, 17, 42);
+      final note = Note(
+        id: _uuid.v4(),
+        title: 'Offline note',
+        created: created,
+        updated: editedAt,
+        editedAt: editedAt,
+      );
+      await PbService.instance.upsert(note);
+
+      final fetched =
+          (await PbService.instance.fetchAll()).firstWhere((n) => n.id == note.id);
+      expect(fetched.created, created);
+      expect(fetched.editedAt, editedAt);
+      // The sync clock is still the server's own.
+      expect(fetched.updated.isAfter(editedAt), isTrue);
+    });
+
     test('subscribe receives a realtime event for a change made by the '
         'same client', () async {
       await PbService.instance.connect(_testServerUrl);

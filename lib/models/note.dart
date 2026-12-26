@@ -48,8 +48,28 @@ class Note {
   final String body;
   final int colorIndex;
   final DateTime? reminderAt;
+
+  /// When this note was first created, as stamped by the device that
+  /// created it - synced via the server's client-authored created_at
+  /// field (see Note.toPocketBase), not the server's own "created"
+  /// AutodateField, which records when the server first received it.
   final DateTime created;
+
+  /// When this note last changed in any way, locally or (after a sync
+  /// pull) as the server's own "updated" AutodateField - the clock
+  /// SyncNotifier.mergeSync compares to decide which side of a conflict
+  /// wins. Bumps on non-content changes too (pin, color, board, reminder
+  /// Dismiss/Snooze), so it isn't what's shown as "Edited" - see
+  /// [editedAt].
   final DateTime updated;
+
+  /// When this note's title or body last changed, as stamped by the
+  /// device that made the change - unlike [updated], untouched by pinning,
+  /// recoloring, filing into a board or acting on a reminder. Null only for
+  /// a note saved before this field existed (locally or on the server) and
+  /// not edited since; read it via [lastEdited], which falls back to
+  /// [updated] in that case.
+  final DateTime? editedAt;
 
   /// Only ever meaningful on a [Note] fetched via [Note.fromPocketBase]
   /// during a sync merge (see SyncNotifier.mergeSync) - a tombstone rather
@@ -132,6 +152,7 @@ class Note {
     this.reminderAt,
     required this.created,
     required this.updated,
+    this.editedAt,
     this.deleted = false,
     this.reminderResolved = false,
     this.repeatRule,
@@ -143,6 +164,11 @@ class Note {
 
   bool get isEmpty => title.isEmpty && body.isEmpty && reminderAt == null;
 
+  /// When the title or body last changed - [editedAt], or [updated] for a
+  /// note from before editedAt existed (see its doc comment). What the
+  /// editor shows as "Edited" and the "Last edited" sort orders compare.
+  DateTime get lastEdited => editedAt ?? updated;
+
   int get notificationId => id.hashCode.abs() % (1 << 30);
 
   Note copyWith({
@@ -151,6 +177,7 @@ class Note {
     int? colorIndex,
     Object? reminderAt = _sentinel,
     DateTime? updated,
+    DateTime? editedAt,
     bool? reminderResolved,
     Object? repeatRule = _sentinel,
     int? repeatOccurrenceNumber,
@@ -168,6 +195,11 @@ class Note {
           : reminderAt as DateTime?,
       created: created,
       updated: updated ?? this.updated,
+      // lastEdited rather than this.editedAt: for a note from before
+      // editedAt existed, a non-content change (pin, color, reminder
+      // Dismiss) that passes a fresh `updated` would otherwise make
+      // lastEdited fall back to that new value, reading as an edit.
+      editedAt: editedAt ?? lastEdited,
       reminderResolved: reminderResolved ?? this.reminderResolved,
       repeatRule: identical(repeatRule, _sentinel)
           ? this.repeatRule
@@ -192,6 +224,7 @@ class Note {
     'reminder_at': reminderAt?.millisecondsSinceEpoch,
     'created': created.millisecondsSinceEpoch,
     'updated': updated.millisecondsSinceEpoch,
+    'edited_at': editedAt?.millisecondsSinceEpoch,
     'reminder_resolved': reminderResolved,
     'repeat_rule': repeatRule == null ? null : jsonEncode(repeatRule!.toJson()),
     'repeat_occurrence_number': repeatOccurrenceNumber,
@@ -210,6 +243,9 @@ class Note {
         : null,
     created: DateTime.fromMillisecondsSinceEpoch(map['created'] as int),
     updated: DateTime.fromMillisecondsSinceEpoch(map['updated'] as int),
+    editedAt: map['edited_at'] != null
+        ? DateTime.fromMillisecondsSinceEpoch(map['edited_at'] as int)
+        : null,
     reminderResolved: (map['reminder_resolved'] as bool?) ?? false,
     repeatRule: RepeatRule.fromJson(map['repeat_rule'] as String?),
     repeatOccurrenceNumber: (map['repeat_occurrence_number'] as int?) ?? 1,
@@ -227,6 +263,11 @@ class Note {
     'body': body,
     'color_index': colorIndex,
     'reminder_at': reminderAt?.toUtc().toIso8601String() ?? '',
+    // Client-authored, unlike the server's own created/updated
+    // AutodateFields (which PocketBase sets itself and ignores in a
+    // request body) - see [created] and [editedAt].
+    'created_at': created.toUtc().toIso8601String(),
+    'edited_at': lastEdited.toUtc().toIso8601String(),
     // A local note is by definition active, not a tombstone - pushing
     // one up (e.g. from mergeSync's local-is-newer branch) must always
     // clear a stale remote tombstone rather than leave it set.
@@ -247,6 +288,10 @@ class Note {
   factory Note.fromPocketBase(Map<String, dynamic> r) {
     final now = DateTime.now();
     final reminderRaw = r['reminder_at'] as String?;
+    // Empty for a record saved before these fields existed (see the
+    // server's 1721000011 migration) - fall back to the AutodateFields.
+    final createdAtRaw = (r['created_at'] as String?) ?? '';
+    final editedAtRaw = (r['edited_at'] as String?) ?? '';
     return Note(
       id: r['id'] as String,
       title: (r['title'] as String?) ?? '',
@@ -255,12 +300,17 @@ class Note {
       reminderAt: (reminderRaw != null && reminderRaw.isNotEmpty)
           ? DateTime.parse(reminderRaw).toLocal()
           : null,
-      created: r['created'] != null
+      created: createdAtRaw.isNotEmpty
+          ? DateTime.parse(createdAtRaw).toLocal()
+          : r['created'] != null
           ? DateTime.parse(r['created'] as String).toLocal()
           : now,
       updated: r['updated'] != null
           ? DateTime.parse(r['updated'] as String).toLocal()
           : now,
+      editedAt: editedAtRaw.isNotEmpty
+          ? DateTime.parse(editedAtRaw).toLocal()
+          : null,
       deleted: r['deleted'] == true,
       reminderResolved: r['reminder_resolved'] == true,
       repeatRule: RepeatRule.fromJson(r['repeat_rule'] as String?),

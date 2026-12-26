@@ -83,6 +83,7 @@ class KeepImportService {
       colorIndex: _colorIndexFromKeep(json['color'] as String?),
       created: created,
       updated: updated,
+      editedAt: updated,
     );
   }
 
